@@ -1,0 +1,30 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'io.github.laind.dirge'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'io.github.laind.dirge'
+        minSdk 24
+        targetSdk 34
+        versionCode (System.getenv('VERSION_CODE') ?: '1') as int
+        versionName '1.0.' + (System.getenv('VERSION_CODE') ?: '1')
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    signingConfigs {
+        dirge {
+            def ks = System.getenv('KEYSTORE_FILE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('KEYSTORE_PASS')
+                keyAlias System.getenv('KEY_ALIAS')
+                keyPassword System.getenv('KEYSTORE_PASS')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv('KEYSTORE_FILE') ? signingConfigs.dirge : signingConfigs.debug
+        }
+    }
+}

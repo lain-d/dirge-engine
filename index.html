@@ -1137,7 +1137,7 @@ function skip(){if(!playing||!AC)return;if(RA.on)return raSkip();const now=AC.cu
 function swapEngine(){if(!playing||!AC)return;if(RA.on)return raDirty();const now=AC.currentTime,f=disp.find(x=>x.t>now+.08)||{t:nextT,song:cur,bi};const old=LE;
   old.out.gain.setTargetAtTime(0,f.t,.03);setTimeout(()=>{try{old.out.disconnect()}catch(e){}},Math.max(0,f.t-now)*1000+3000);
   LE=makeEngine(AC,true);cur=f.song;song=cur;bi=f.bi;nextT=f.t;disp=disp.filter(x=>x.t<f.t);if(LE.real)prewarm(cur,AC.sampleRate,bi,bi+6);tick()}
-function setUI(){const b=$('play');b.setAttribute('aria-label',playing?'Stop':'Play');b.classList.toggle('on',playing);$('skip').disabled=!playing;document.body.classList.toggle('playing',playing);
+function setUI(){try{window.DirgeAndroid&&DirgeAndroid.keepAwake(!!playing)}catch(e){}const b=$('play');b.setAttribute('aria-label',playing?'Stop':'Play');b.classList.toggle('on',playing);$('skip').disabled=!playing;document.body.classList.toggle('playing',playing);
   const rg=$('regen');rg.querySelector('span').textContent=playing?'Reroll next':'Reroll';rg.title=playing?'Replace the up-next track':'Write a different track'}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtT=s=>Math.floor(s/60)+':'+String(Math.round(s%60)).padStart(2,'0');
@@ -1236,7 +1236,9 @@ requestAnimationFrame(frame);
 
 /* =============== export =============== */
 let dl=null;(async()=>{try{if(window.claude&&window.claude.use)dl=await window.claude.use('downloads')}catch(e){dl=null}})();
-async function saveBlob(name,blob){if(dl){await dl.save({filename:name,data:blob});return}const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
+async function saveBlob(name,blob){if(window.DirgeAndroid){const A=window.DirgeAndroid,id=A.begin(name,blob.type||'application/octet-stream'),N=1<<21;
+  for(let o=0;o<blob.size;o+=N){const b=new Uint8Array(await blob.slice(o,o+N).arrayBuffer());let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode.apply(null,b.subarray(i,i+32768));A.append(id,btoa(s))}
+  A.end(id);return}if(dl){await dl.save({filename:name,data:blob});return}const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
 function wav(buf){const n=buf.length,sr=buf.sampleRate,L=buf.getChannelData(0),R=buf.getChannelData(1);let pk=0;for(let i=0;i<n;i++){const a=Math.abs(L[i]),b=Math.abs(R[i]);if(a>pk)pk=a;if(b>pk)pk=b}
   const sc2=pk>.98?.98/pk:1;const ab=new ArrayBuffer(44+n*4),v=new DataView(ab),ws=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
   ws(0,'RIFF');v.setUint32(4,36+n*4,true);ws(8,'WAVE');ws(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);v.setUint32(24,sr,true);v.setUint32(28,sr*4,true);v.setUint16(32,4,true);v.setUint16(34,16,true);ws(36,'data');v.setUint32(40,n*4,true);
