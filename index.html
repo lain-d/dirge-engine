@@ -523,7 +523,14 @@ function genSong(o){
     if(last.k==='mute')B.gtr.push(keep);keep.len=16-keep.s+12;keep.k='ring';keep.fade=1;const bl=B.bass[B.bass.length-1];if(bl){bl.len=16-bl.s+12;bl.k='ring';bl.fade=1}
     B.dr=B.dr.filter(d=>d.s<=keep.s||d.d==='crash');B.dr.push({s:keep.s,d:'crash',v:.9})})}
   song.dur=song.bars.reduce((a,B)=>a+240/B.bpm,0);
+  song.atm=genAtm(r);
   return song}
+function genAtm(r){const R=Rr(r);
+  return{wind:{f:R(220,900),q:R(.8,3.5),r1:R(.03,.18),d1:R(.25,.7),r2:R(.11,.4),gr:R(.05,.25),gd:R(.25,.75),lvl:R(.45,.85),spread:R(.3,.9),ratio:R(1.3,2.4),whistle:r()<.4?R(1.8,3.2):0,fin:R(.6,2.5)},
+    rain:{hp:R(250,900),lp:R(3500,9500),lvl:R(.22,.45),sw:R(.04,.15),sd:R(.15,.45)},
+    thunder:{f0:R(1000,2400),f1:R(80,200),sweep:R(2.2,5),dec:R(.9,2.2),after:r()<.6},
+    bell:{shift:pick(r,[0,0,-5,-12,7]),det:Array.from({length:9},()=>R(.985,1.015)),dec:R(.7,1.4),bright:R(.6,1.3)},
+    hum:{hz:r()<.5?50:60,h:[1,R(.2,.7),R(.1,.5),R(0,.25)],buzz:R(0,.4)}}}
 let recentStyles=[];
 function makeSong(prev){
   let style=P.style;
@@ -691,7 +698,7 @@ function organ(E,song,notes,t,d,v,fade){const W=E.orgW[song.orgKind]||E.orgW.ham
   for(const n of notes){const o=E.ctx.createOscillator();o.setPeriodicWave(W);o.frequency.value=mtof(n)/2;o.start(t);o.stop(t+d+.2);const g=E.G(0);
     g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.2*v,t+.02);if(fade)g.gain.setTargetAtTime(0,t+d*.4,d*.2);g.gain.setTargetAtTime(0,t+d,.05);o.connect(g);g.connect(E.orgIn)}}
 const BELL=[[.5,1,4],[1,.8,3],[1.19,.5,2.2],[1.56,.4,1.8],[2,.45,1.6],[2.51,.25,1.2],[2.66,.2,1],[3.01,.18,.8],[4.1,.1,.5]];
-function bell(E,n,t,v){const f=mtof(n);for(const [m,a,dec] of BELL){const o=OSC(E,'sine',f*m,t,t+dec*2.2);const g=E.G(0);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(a*v*.13,t+.002);g.gain.setTargetAtTime(0,t+.003,dec/2.5);o.connect(g);g.connect(E.bellIn)}}
+function bell(E,n,t,v,B){const f=mtof(n);B=B||{det:[],dec:1,bright:1};v*=.85+RND()*.25;BELL.forEach(([m,a,dec0],i)=>{const dec=dec0*B.dec*(.9+RND()*.2),o=OSC(E,'sine',f*m*(B.det[i]||1),t,t+dec*2.2);const g=E.G(0);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(a*v*.13*Math.pow(B.bright,i/4),t+.002);g.gain.setTargetAtTime(0,t+.003,dec/2.5);o.connect(g);g.connect(E.bellIn)})}
 function cleanNote(E,n,t,d,v){const f=mtof(n),t1=t+Math.min(d+1.2,4);const g=E.G(0);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v*.2,t+.003);g.gain.setTargetAtTime(0,t+.005,.7);
   const lp=E.BQ('lowpass',3200,1);lp.frequency.setValueAtTime(3200,t);lp.frequency.setTargetAtTime(700,t+.01,.25);
   for(const [ty,dt,a] of [['sawtooth',0,.5],['triangle',6,.7]]){const o=OSC(E,ty,f,t,t1);o.detune.value=dt;const og=E.G(a);o.connect(og);og.connect(lp)}lp.connect(g);g.connect(E.cleanIn)}
@@ -727,13 +734,24 @@ function fxEvent(E,song,x,t,d){
     case 'feedback':{const o=OSC(E,'sine',mtof(song.root+x.n),t,t+d);vibrato(E,[o],t,d,12,5,d*.5);const g=E.G(0),lv=.22*(x.v||1)*P.fbk*2;
       g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(lv*.15,t+d*.3);g.gain.linearRampToValueAtTime(lv,t+d*.85);g.gain.linearRampToValueAtTime(0,t+d);o.connect(g);g.connect((x.side?E.ampR:E.ampL).i);if(E.real)gateOpen(x.side?E.ampR:E.ampL,t,t+d,.15);break}
     case 'hum':{const g=E.G(0),lv=.014*P.fbk*2;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(lv,t+.4);g.gain.setValueAtTime(lv,t+d-.05);g.gain.linearRampToValueAtTime(x.fade?0:lv*.5,t+d+.3);
-      for(const [h,a] of [[60,1],[120,.5],[180,.3]]){const o=OSC(E,'sine',h,t,t+d+.35);const og=E.G(a);o.connect(og);og.connect(g)}g.connect(E.ampL.i);g.connect(E.ampR.i);if(E.real){gateOpen(E.ampL,t,t+d,.15);gateOpen(E.ampR,t,t+d,.15)}break}
-    case 'rain':{const s=c.createBufferSource();s.buffer=E.rainB;s.loop=true;s.start(t,RND()*2);s.stop(t+d+.8);const g=E.G(0);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.35,t+.7);g.gain.setValueAtTime(.35,t+d-.1);g.gain.linearRampToValueAtTime(0,t+d+.7);
-      const h=E.BQ('highpass',400,.7);s.connect(h);h.connect(g);g.connect(E.atmIn);break}
-    case 'wind':{const s=c.createBufferSource();s.buffer=E.noise;s.loop=true;s.start(t,RND());s.stop(t+d+.8);const bp=E.BQ('bandpass',500,2.2),l=OSC(E,'sine',.09,t,t+d+.8),lg=E.G(280);l.connect(lg);lg.connect(bp.frequency);
-      const g=E.G(0);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.7,t+.8);g.gain.setValueAtTime(.7,t+d-.1);g.gain.linearRampToValueAtTime(0,t+d+.7);s.connect(bp);bp.connect(g);g.connect(E.atmIn);break}
-    case 'thunder':{const s=c.createBufferSource();s.buffer=E.noise;s.loop=true;s.start(t,RND());s.stop(t+7);const lp=E.BQ('lowpass',1600,.5);lp.frequency.setValueAtTime(1600,t);lp.frequency.exponentialRampToValueAtTime(130,t+3.5);
-      const g=E.G(0);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(1.1,t+.06);g.gain.setTargetAtTime(.5,t+.1,.3);g.gain.setTargetAtTime(0,t+1.6,1.4);s.connect(lp);lp.connect(g);g.connect(E.atmIn);break}
+      const HM=(song.atm||{}).hum||{hz:60,h:[1,.5,.3,0],buzz:0};HM.h.forEach((a,i)=>{if(a<.01)return;const o=OSC(E,'sine',HM.hz*(i+1),t,t+d+.35);const og=E.G(a);o.connect(og);og.connect(g)});if(HM.buzz>.05){const o=OSC(E,'sawtooth',HM.hz*2,t,t+d+.35),og=E.G(HM.buzz*.15);o.connect(og);og.connect(g)}g.connect(E.ampL.i);g.connect(E.ampR.i);if(E.real){gateOpen(E.ampL,t,t+d,.15);gateOpen(E.ampR,t,t+d,.15)}break}
+    case 'rain':{const W=(song.atm||{}).rain||{hp:400,lp:9000,lvl:.35,sw:.08,sd:.3},lv=W.lvl*(.85+RND()*.3),s=c.createBufferSource();s.buffer=E.rainB;s.loop=true;s.start(t,RND()*2.5);s.stop(t+d+.8);
+      const g=E.G(0);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(lv,t+.7+RND());g.gain.setValueAtTime(lv,t+d-.1);g.gain.linearRampToValueAtTime(0,t+d+.7);
+      const sw=E.G(1-W.sd*.5),l=OSC(E,'sine',W.sw*(.7+RND()*.6),t,t+d+.8),lg=E.G(W.sd*.5);l.connect(lg);lg.connect(sw.gain);
+      const h=E.BQ('highpass',W.hp,.7),lp=E.BQ('lowpass',W.lp,.7);s.connect(h);h.connect(lp);lp.connect(sw);sw.connect(g);g.connect(E.atmIn);break}
+    case 'wind':{const W=(song.atm||{}).wind||{f:500,q:2.2,r1:.09,d1:.55,r2:.2,gr:.1,gd:.4,lvl:.7,spread:.5,ratio:1.6,whistle:0,fin:.8},end=t+d+.8,fin=W.fin*(.7+RND()*.6);
+      const band=(fc,q,lv,p)=>{const s=c.createBufferSource();s.buffer=E.noise;s.loop=true;s.start(t,RND()*1.9);s.stop(end);const bp=E.BQ('bandpass',fc,q);
+        const l1=OSC(E,'sine',W.r1*(.7+RND()*.6),t,end),g1=E.G(fc*W.d1),l2=OSC(E,'triangle',W.r2*(.7+RND()*.6),t,end),g2=E.G(fc*W.d1*.4);l1.connect(g1);g1.connect(bp.frequency);l2.connect(g2);g2.connect(bp.frequency);
+        const gust=E.G(1-W.gd*.5),lg=OSC(E,'sine',W.gr*(.6+RND()*.8),t,end),lgg=E.G(W.gd*.5);lg.connect(lgg);lgg.connect(gust.gain);
+        const g=E.G(0);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(lv,t+fin);g.gain.setValueAtTime(lv,t+d-.1);g.gain.linearRampToValueAtTime(0,t+d+.7);
+        s.connect(bp);bp.connect(gust);gust.connect(g);g.connect(E.pan(p,E.atmIn))};
+      band(W.f*(.85+RND()*.3),W.q*(.8+RND()*.4),W.lvl*(.8+RND()*.4),-W.spread);band(W.f*W.ratio*(.85+RND()*.3),W.q*(.8+RND()*.4),W.lvl*.7*(.8+RND()*.4),W.spread);
+      if(W.whistle)band(W.f*W.whistle,12+RND()*6,W.lvl*.5,(RND()-.5)*.6);break}
+    case 'thunder':{const W=(song.atm||{}).thunder||{f0:1600,f1:130,sweep:3.5,dec:1.4,after:false};
+      const roll=(t0,f0,f1,sw,amp,dec,atk)=>{const s=c.createBufferSource();s.buffer=E.noise;s.loop=true;s.start(t0,RND()*1.9);s.stop(t0+sw+dec*5);const lp=E.BQ('lowpass',f0,.5);lp.frequency.setValueAtTime(f0,t0);lp.frequency.exponentialRampToValueAtTime(f1,t0+sw);
+        const g=E.G(0);g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(amp,t0+atk);g.gain.setTargetAtTime(amp*.45,t0+atk+.05,.3);g.gain.setTargetAtTime(0,t0+1.2+RND(),dec);s.connect(lp);lp.connect(g);g.connect(E.pan((RND()-.5)*.8,E.atmIn))};
+      roll(t,W.f0*(.8+RND()*.4),W.f1,W.sweep*(.8+RND()*.4),1.1*(.8+RND()*.3),W.dec*(.8+RND()*.4),.03+RND()*.08);
+      if(W.after||RND()<.3)roll(t+1.5+RND()*2.5,500+RND()*500,W.f1*.8,2+RND()*2,.6,W.dec*1.3,.4+RND()*.6);break}
     case 'swell':(E.real?guitarNoteR:guitarNote)(E,song,{n:x.n,k:'swell',s:0},t,d,.9);break}}
 
 /* =============== realistic engine: modelled strings, modal drums and a fuller amp, all synthesized into buffers in JS =============== */
@@ -1002,7 +1020,7 @@ function scheduleBar(E,song,bi,t,drumsOnly){
   for(const e of B.bass)(R?bassNoteR:bassNote)(E,song,e,T(e.s),e.len*st,1);
   drums();
   for(const k of B.keys){const tt=T(k.s),d=(k.l||16)*st,v=k.v||1;
-    if(k.kind==='organ')(R?organR:organ)(E,song,k.n,tt,d,v,k.fade);else if(k.kind==='bell')bell(E,k.n,tt,v);else if(k.kind==='clean'){if(R)cleanNoteR(E,song,k.n,tt,d,v);else cleanNote(E,k.n,tt,d,v)}
+    if(k.kind==='organ')(R?organR:organ)(E,song,k.n,tt,d,v,k.fade);else if(k.kind==='bell'){const B=(song.atm||{}).bell;bell(E,k.n+(B?B.shift:0),tt,v,B)}else if(k.kind==='clean'){if(R)cleanNoteR(E,song,k.n,tt,d,v);else cleanNote(E,k.n,tt,d,v)}
     else if(k.kind==='choir'){if(R)organR(E,{...song,orgKind:'church'},k.n.map(n=>n-12),tt,d,.8*v);else for(const n of k.n)voice(E,'choir',n,tt,d,'o',.4*v)}}
   for(const e of B.lead)R?leadNoteR(E,song,e,T(e.s),e.l*st):leadNote(E,e,T(e.s),e.l*st);
   let pv=null;if(song.vox){const VK=song.vox,human=['growl','demon','clean','scream'].includes(VK);
