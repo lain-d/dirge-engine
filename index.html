@@ -159,6 +159,10 @@ dt{color:var(--dim);font-size:15px}dd{margin:0;font-size:17px}
 .sub{margin:-8px 0 12px;color:var(--dim);font-size:15px}
 .mini{min-height:40px;padding:0 12px;border-radius:4px;border:1px solid var(--edge);background:#120f0d;font-size:15px;color:var(--mute)}
 .mini:hover{color:var(--ink);border-color:var(--acc)}
+.styles{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.styles button{flex:1 1 auto;min-height:44px;padding:0 12px;border-radius:4px;border:1px solid var(--edge);background:#120f0d;font-size:16px;font-weight:500;color:var(--mute);white-space:nowrap}
+.styles button:hover{color:var(--ink);border-color:color-mix(in srgb,var(--acc) 50%,var(--edge))}
+.styles button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#140f0b}
 .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
 .fields label{display:grid;gap:4px;font-size:15px;color:var(--mute)}
 .fields select{width:100%;color:var(--ink)}
@@ -198,8 +202,8 @@ dt{color:var(--dim);font-size:15px}dd{margin:0;font-size:17px}
   <div class="plate">
     <div class="ph"><h2>Track</h2></div>
     <p class="sub">Changes apply from the next track.</p>
+    <div class="styles" data-k="style" role="group" aria-label="Style"><button data-v="auto">Auto mix</button><button data-v="trad">Traditional</button><button data-v="funeral">Funeral</button><button data-v="sludge">Sludge</button><button data-v="stoner">Stoner</button><button data-v="drone">Drone</button><button data-v="deathdoom">Death‑doom</button><button data-v="epic">Epic</button></div>
     <div class="fields">
-      <label>Style<select data-k="style"><option value="auto">Auto mix</option><option value="trad">Traditional</option><option value="funeral">Funeral</option><option value="sludge">Sludge</option><option value="stoner">Stoner</option><option value="drone">Drone</option><option value="deathdoom">Death‑doom</option><option value="epic">Epic</option></select></label>
       <label>Vocals<select data-k="voc"><option value="auto">By style</option><option value="growl">Growl</option><option value="demon">Demonic</option><option value="clean">Clean</option><option value="synth">Synth choir</option><option value="off">Off</option></select></label>
       <label>Organ<select data-k="organ"><option value="auto">By style</option><option value="on">On</option><option value="off">Off</option></select></label>
       <label>Solos<select data-k="leads"><option value="off">None</option><option value="some">Some</option><option value="more">More</option></select></label>
