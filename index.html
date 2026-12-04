@@ -6,6 +6,21 @@
 <title>Dirge Engine</title>
 <meta name="description" content="Endless doom metal, written and played in your browser.">
 <meta name="theme-color" content="#0d0b0a">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Dirge Engine">
+<meta property="og:title" content="Dirge Engine">
+<meta property="og:description" content="Endless doom metal, written and played in your browser.">
+<meta property="og:url" content="https://lain-d.github.io/dirge-engine/">
+<meta property="og:image" content="https://lain-d.github.io/dirge-engine/og.png?v=1">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Dirge Engine: a woodcut cathedral under an amber moon beside the Dirge Engine name">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Dirge Engine">
+<meta name="twitter:description" content="Endless doom metal, written and played in your browser.">
+<meta name="twitter:image" content="https://lain-d.github.io/dirge-engine/og.png?v=1">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Barlow+Condensed:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -1129,7 +1144,7 @@ const coverC=$('cover'),coverX=coverC.getContext('2d');
 function paintCover(s){
   const S=coverC.width,g=coverX,r=rngFrom(((s.id||1)^0x5bd1e995)>>>0),[a1,a2]=SCOL[s.style],bone='#e9e0cc';
   g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.globalCompositeOperation='source-over';
-  let gr=g.createLinearGradient(0,0,0,S);gr.addColorStop(0,'#0b0908');gr.addColorStop(.65,hexA(a2,.55));gr.addColorStop(1,'#0b0908');g.fillStyle=gr;g.fillRect(0,0,S,S);
+  g.fillStyle='#0b0908';g.fillRect(0,0,S,S);let gr=g.createLinearGradient(0,0,0,S);gr.addColorStop(0,'#0b0908');gr.addColorStop(.65,hexA(a2,.55));gr.addColorStop(1,'#0b0908');g.fillStyle=gr;g.fillRect(0,0,S,S);
   const motif=pick(r,['moon','monolith','cathedral','figure','sigil','eclipse','trees']),hz=S*(.62+r()*.08),cxm=S*(.35+r()*.3);
   const orb=(x,y,rad)=>{const og=g.createRadialGradient(x,y,rad*.2,x,y,rad*2.2);og.addColorStop(0,hexA(a1,.45));og.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=og;g.fillRect(0,0,S,S);g.fillStyle=a1;g.beginPath();g.arc(x,y,rad,0,7);g.fill()};
   const ridge=(y0,amp,col,seed)=>{const rr=rngFrom(seed);g.fillStyle=col;g.beginPath();g.moveTo(0,S);let y=y0;for(let x=0;x<=S;x+=S/24){y=y0-rr()*amp;g.lineTo(x,y)}g.lineTo(S,S);g.closePath();g.fill()};

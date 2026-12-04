@@ -2,7 +2,7 @@
 
 Endless doom metal, written and played in the browser. Every track is generated on the spot: riffs, song structure, drum kit, amp, vocal lines and cover art. All of the sound is synthesized in JavaScript with the Web Audio API; there are no samples.
 
-Open `index.html` in a browser (or serve the folder, for example with GitHub Pages) and press play.
+Play it at **https://lain-d.github.io/dirge-engine/**, or open `index.html` in a browser.
 
 ## Styles
 
