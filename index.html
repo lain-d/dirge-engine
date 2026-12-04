@@ -1041,7 +1041,7 @@ const barAbs=s=>{if(!s.abs){s.abs=[0];for(const B of s.bars)s.abs.push(s.abs[s.a
 function raNextChunk(){
   let s=RA.pSong;
   if(RA.pBar>=s.bars.length){if(P.auto!=='1')return null;s=upcoming();queued=null;RA.pSong=s;RA.pBar=0;RA.pT+=1.2;RA.songs.push(s)}
-  const abs=barAbs(s),a=RA.pBar,target=[3,4,6,10,16,24,30][Math.min(6,RA.stage++)];let z=a;while(z<s.bars.length&&(abs[z]-abs[a]<target||z===a))z++;
+  const abs=barAbs(s),a=RA.pBar,target=[3,4,6,10,14,16][Math.min(5,RA.stage++)];let z=a;while(z<s.bars.length&&(abs[z]-abs[a]<target||z===a))z++;
   const c={song:s,a,z,t:RA.pT,last:z>=s.bars.length,first:a===0};RA.pBar=z;RA.pT+=abs[z]-abs[a];
   if(P.engine!=='retro')prewarm(s,AC.sampleRate,z,z+8);return c}
 /* pre-roll for a chunk starting at bar a: everything from far enough back that anything still ringing (and two bars of reverb) is rendered,
@@ -1053,11 +1053,11 @@ function preStart(s,a){const abs=barAbs(s),ta=abs[a];let w0=a,wd=a;
     for(const x of B.fx)reach=Math.max(reach,tj+(x.s+(x.l||16))*st);for(const d of B.dr)dr=Math.max(dr,tj+d.s*st+(DLEN[d.d]||1)+1.5);
     if(reach>ta-.01||a-j<=2)w0=j;if(dr>ta)wd=j}
   return{w0,wd:Math.min(w0,wd)}}
-async function raRender(c){
+async function raRender(c){const gen=RA.gen;
   const s=c.song,sr=AC.sampleRate,abs=barAbs(s),{w0,wd}=preStart(s,c.a);
   const L=.05,t0=abs[wd],dur=abs[c.z]-t0+L+(c.last?7:.1),oc=new OfflineAudioContext(2,Math.ceil(dur*sr),sr),E=makeEngine(oc,false);
   let j=wd;const feed=up=>{while(j<c.z&&abs[j]-t0+L<up){try{scheduleBar(E,s,j,abs[j]-t0+L,j<w0)}catch(e){console.error(e)}j++}};
-  feed(5);for(let x=2;x<dur-.25;x+=2){const at=x;oc.suspend(at).then(()=>{try{feed(at+5)}finally{oc.resume()}},()=>{})}
+  feed(5);for(let x=2;x<dur-.25;x+=2){const at=x;oc.suspend(at).then(()=>{if(gen!==RA.gen||!RA.on){RA.dead=(RA.dead||0)+1;return}/* superseded: leave it suspended so it stops using the CPU */try{feed(at+5)}finally{oc.resume()}},()=>{})}
   const w=performance.now(),buf=await Promise.race([oc.startRendering(),new Promise((_,no)=>setTimeout(()=>no(new Error('render timed out')),Math.max(20000,dur*4000)))]);RA.speed=RA.speed*.6+.4*(dur/Math.max(.05,(performance.now()-w)/1000));
   return{buf,off:abs[c.a]-t0+L}}
 function raSchedule(c,res){
@@ -1077,7 +1077,7 @@ function raKick(){
   while(RA.busy<RA.par&&raAhead()<RA.ahead&&!RA.end){const c=raNextChunk();if(!c){RA.end=true;break}
     const gen=RA.gen,item={c,res:null};RA.list.push(item);RA.busy++;
     item.t=performance.now();
-    const go=()=>raRender(c).catch(e=>{console.error(e);item.tries=(item.tries||0)+1;if(item.tries<2)return go();
+    const go=()=>raRender(c).catch(e=>{if(gen!==RA.gen)return null;console.error(e);item.tries=(item.tries||0)+1;if(item.tries<2)return go();
         /* give up on this chunk: play silence for it rather than wait forever */return{buf:AC.createBuffer(2,Math.max(1,Math.ceil((barAbs(c.song)[c.z]-barAbs(c.song)[c.a]+.2)*AC.sampleRate)),AC.sampleRate),off:0}});
     go().then(res=>{if(gen!==RA.gen||!RA.on)return;item.res=res;
         if(RA.base==null){let sum=0,i=0;for(;i<RA.list.length&&RA.list[i].res;i++){const q=RA.list[i].c,ab=barAbs(q.song);sum+=q.last?1e9:ab[q.z]-ab[q.a]}if(sum<RA.startBuf)return}
@@ -1089,10 +1089,11 @@ function raReset(fromC,stage){RA.gen++;RA.busy=0;RA.list=[];RA.end=false;RA.stag
   RA.pSong=fromC.song;RA.pBar=fromC.a;RA.pT=fromC.t;const k=RA.songs.indexOf(fromC.song);if(k>=0&&RA.songs[k+1]){queued=RA.songs[k+1];RA.songs=RA.songs.slice(0,k+1)}
   if(RA.base!=null)disp=disp.filter(d=>d.t<RA.base+fromC.t);raKick()}
 /* a control changed: throw away audio that hasn't started yet (a few seconds out) and render it again with the new settings */
-let raDirtyT=0;function raDirty(){if(!RA.on)return;clearTimeout(raDirtyT);raDirtyT=setTimeout(()=>{if(!RA.on||!AC)return;const lim=AC.currentTime+Math.max(4,12/Math.max(.5,RA.speed));
-  const x=RA.sched.find(q=>q.at>lim);let from=null;
-  if(x){from=x.c;for(const q of RA.sched)if(q.at>=x.at){try{q.src.stop()}catch(e){}}RA.sched=RA.sched.filter(q=>q.at<x.at)}
-  else if(RA.list.length)from=RA.list[0].c;if(from)raReset(from,0)},400)}
+let raDirtyT=0;function raDirty(){if(!RA.on)return;clearTimeout(raDirtyT);raDirtyT=setTimeout(()=>{if(!RA.on||!AC)return;
+  /* re-render only audio that won't play for a while; anything needed sooner finishes as is, and the change is heard from the next chunk */
+  const need=Math.min(15,Math.max(4,14/Math.max(.5,RA.speed)+1.5)),lim=AC.currentTime+need,x=RA.sched.find(q=>q.at>lim);
+  if(!x){const it=RA.list[0];if(it&&RA.base!=null&&RA.base+it.c.t>lim)raReset(it.c,1);return}
+  for(const q of RA.sched)if(q.at>=x.at){try{q.src.stop()}catch(e){}}RA.sched=RA.sched.filter(q=>q.at<x.at);raReset(x.c,1)},600)}
 async function raStart(){
   const AX=window.AudioContext||window.webkitAudioContext;AC=new AX({latencyHint:'playback'});LE=null;
   RA.on=true;RA.out=AC.createGain();RA.out.gain.value=P.vol;RA.bus=AC.createGain();RA.bus.connect(RA.out);RA.out.connect(AC.destination);
