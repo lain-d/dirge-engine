@@ -417,9 +417,42 @@ function fill(r,song,B,big){const st=big?8:12;B.dr=B.dr.filter(d=>d.s<st||(d.d==
   else B.dr.push({s:14,d:'snare',v:.7},{s:15,d:'tom',v:.9,f:2},{s:15,d:'snare',v:.9})}
 
 /* =============== song =============== */
-const ADJ=['Ashen','Leaden','Hollow','Sepulchral','Withered','Sunless','Obsidian','Silent','Weeping','Drowned','Ancient','Pale','Vacant','Burning','Black','Cold','Iron','Lunar','Crimson','Rotting','Endless','Forsaken','Dying','Molten','Grey','Starless'];
-const NOUN=['Procession','Altar','Lament','Tide','Throne','Dirge','Crown','Mountain','Cathedral','Requiem','Sun','Chalice','Pilgrim','Hymn','Ritual','Mire','Tomb','Harvest','Omen','Shroud','Valley','Abyss','Sermon','Vigil','Monolith','Serpent','Wizard','Witch','Moth','Bell','Furnace','Shepherd','Sea','Ember','Oracle','Funeral'];
-function genName(r){const a=pick(r,ADJ),n=pick(r,NOUN);return pickW(r,[[a+' '+n,3],['The '+a+' '+n,2],[pick(r,NOUN)+' of the '+a+' '+n,1.5],['Beneath the '+a+' '+n,.8],[n,.6]])}
+/* song titles: a small grammar of the shapes doom titles actually take, with a word pool shared by all styles plus each style's own */
+const TW={
+  adj:['Ashen','Leaden','Hollow','Sepulchral','Withered','Sunless','Obsidian','Silent','Weeping','Drowned','Ancient','Pale','Vacant','Burning','Black','Cold','Iron','Lunar','Crimson','Rotting','Endless','Forsaken','Dying','Molten','Grey','Starless','Nameless','Sacred','Wretched','Sleeping','Frozen','Bleeding','Barren','Blind','Shattered','Sorrowful','Infinite','Graven','Smouldering','Cursed','Last','Eternal','Bitter','Holy','Unholy','Sunken','Mournful','Veiled','Faceless','Wounded'],
+  noun:['Procession','Altar','Lament','Tide','Throne','Dirge','Crown','Mountain','Cathedral','Requiem','Sun','Chalice','Pilgrim','Hymn','Ritual','Mire','Tomb','Harvest','Omen','Shroud','Valley','Abyss','Sermon','Vigil','Monolith','Serpent','Wizard','Witch','Moth','Bell','Furnace','Shepherd','Sea','Ember','Oracle','Funeral',
+    'Hearse','Coven','Raven','Saint','Martyr','Prophet','Widow','Gallows','Lantern','Crypt','Spire','Well','Pyre','Relic','Sepulchre','Idol','Garden','River','Forest','Moon','Comet','Plague','Eclipse','Labyrinth','Shadow','Wound','Mirror','Gate','Bride','Beast','Hound','Temple','Mausoleum','Fog','Swamp','Desert','Glacier','Cavern'],
+  pl:['Bells','Ashes','Graves','Ravens','Kings','Stars','Bones','Waters','Ages','Mountains','Ruins','Candles','Wolves','Ghosts','Seas','Saints','Serpents','Moths','Thorns','Eyes','Wings','Shadows'],
+  coll:['Dead','Faithless','Fallen','Drowned','Damned','Forgotten','Nameless','Lost'],
+  abs:['Solitude','Sorrow','Penance','Despair','Oblivion','Mourning','Silence','Grief','Decay','Torment','Eternity','Absolution','Exile','Damnation','Reverence','Lament','Ruin','Nothingness','Longing','Atonement','Vengeance','Dread'],
+  verb:['Bury','Drown','Burn','Carry','Follow','Mourn','Wake','Bleed','Haunt','Devour','Summon','Crown','Forget','Shelter','Hang','Embrace','Worship','Chain','Release','Remember'],
+  verbs:['Falls','Sleeps','Bleeds','Burns','Weeps','Rises','Waits','Sinks','Calls','Dies','Wanders','Crawls','Turns','Breathes','Speaks'],
+  place:['the Void','the Abyss','the Mire','the Deep','the Grave','the Black Water','the Ashes','the Dark','the Earth','the Fog','the Ice','the Flame','the Stars','the Sea','Smoke','Stone','the Night','the Ruins','the Underworld','the Cold'],
+  sfx:['throne','hearse','smoke','crown','witch','grave','stone','light','moon','fire','dust','fall','bane','mourn','born','ward','spire','tide','wood','rot','lord','mass','veil'],
+  pre:['Witch','Moon','Doom','Black','Smoke','Iron','Sun','Grave','Dust','Bone','Ash','Hell','Star','Night','Death','Swamp','Frost','Blood','Thorn','Stone']};
+const TWS={trad:{noun:['Sabbath','Wizard','Witch','Lord','Cross','Warlock','Bell','Prophet'],adj:['Wicked','Haunted','Electric']},
+  funeral:{noun:['Snowfield','Winter','Shore','Mist','Silence','Lake','Sleep'],adj:['Wintry','Still','Grieving','Distant'],abs:['Bereavement','Grief','Stillness']},
+  sludge:{noun:['Swamp','Gutter','Rust','Bile','Marsh','Bayou','Tar','Sludge','Engine','Pit'],adj:['Rusted','Festering','Choking','Swollen','Septic']},
+  stoner:{noun:['Desert','Dragon','Comet','Planet','Van','Mammoth','Sabbath','Valley','Mesa','Galaxy','Caravan','Nebula','Sorcerer'],adj:['Electric','Cosmic','Stoned','Dusty','Astral','Solar'],pre:['Weed','Dope','Space','Desert','Sand','Fuzz']},
+  drone:{noun:['Monolith','Pillar','Drone','Signal','Machine','Horizon','Void'],adj:['Infinite','Motionless','Monolithic'],abs:['Stasis','Entropy','Silence']},
+  deathdoom:{noun:['Beloved','Flesh','Sin','Rot','Grave','Gallows','Carcass','Corpse'],adj:['Beloved','Rotten','Sinful','Gaunt'],abs:['Sin','Lust','Agony']},
+  epic:{noun:['King','Sword','Prophet','Temple','Kingdom','Empire','Knight','Sorceress','Citadel','Dragon'],adj:['Glorious','Mighty','Valiant','Ancient','Fallen'],abs:['Glory','Destiny','Prophecy','Valor']}};
+function genName(r,style){const X=TWS[style]||{},W=k=>pick(r,(TW[k]||[]).concat(X[k]||[])),used=new Set(),u=k=>{let w;for(let i=0;i<8;i++){w=W(k);if(!used.has(w))break}used.add(w);return w};
+  const N=()=>u('noun'),A=()=>u('adj'),L=()=>u('pl'),TL=()=>u(r()<.35?'coll':'pl'),B=()=>u('abs'),V=()=>u('verb'),VS=()=>u('verbs'),PL=()=>u('place'),the=()=>'The '+A()+' '+N();
+  const comp=()=>{const a=u('pre'),b=pick(r,TW.sfx);return a+b};
+  const T=pickW(r,[
+    [()=>A()+' '+N(),3],[the,2],[()=>N()+' of the '+A()+' '+N(),1.2],[()=>N()+' of '+B(),1.4],[()=>B(),1.2],[()=>N(),.6],
+    [()=>'Into '+PL(),.8],[()=>'Beneath '+PL(),.7],[()=>'Beyond '+PL(),.5],[()=>'Return to '+PL(),.5],[()=>'Children of '+PL(),.5],[()=>'Lord of '+PL(),.5],
+    [()=>'Where the '+N()+' '+VS(),1],[()=>'When the '+TL()+' '+VS().replace(/s$/,''),.8],[()=>'The '+N()+' '+VS(),1],
+    [()=>V()+' Me in '+PL().replace(/^the /,''),.7],[()=>V()+' the '+N(),.8],[()=>'Let the '+TL()+' '+VS().replace(/s$/,''),.6],
+    [()=>'Ode to the '+A()+' '+N(),.6],[()=>'Hymn for the '+TL(),.6],[()=>'Lament for '+(r()<.5?'the '+TL():'a '+A()+' '+N()),.6],[()=>'Requiem for the '+TL(),.4],
+    [()=>'The '+N()+"'s "+pick(r,['Bride','Lament','Grave','Crown','Return','Last Breath','Dream','Hunger','Prayer']),.8],
+    [()=>comp(),1.2],[()=>'The '+comp(),.4],[()=>comp()+' '+N(),.4],
+    [()=>A()+' '+L(),.9],[()=>'Of '+L()+' and '+L(),.6],[()=>B()+' and '+B(),.5],
+    [()=>'And the '+N()+' Shall '+pick(r,['Fall','Burn','Weep','Rise','Sleep','Not Return','Swallow the Sun']),.4],
+    [()=>'We Who '+pick(r,['Sleep','Wait','Burn','Mourn','Wander'])+' '+pick(r,['Below','in Silence','Beneath the Stone','in the Ashes','Forever']),.4],
+    [()=>pick(r,['Mare','Lux','Nox','Ignis','Mors','Umbra','Terra'])+' '+pick(r,['Tenebrarum','Aeterna','Mortis','Infernum','Noctis','Obscura','Ultima']),.3]]);
+  let t=T();if(r()<.04)t+=' '+pick(r,['II','III','(Part I)','(Part II)']);return t}
 function genSong(o){
   const r=rngFrom(o.seed),R=Rr(r),style=o.style,ST=STY[style];
   const tune=o.tune!=='auto'&&TUNE[o.tune]?o.tune:pickW(r,ST.tune),root=TUNE[tune].r;
@@ -436,7 +469,7 @@ function genSong(o){
     swing:R(ST.swing[0],ST.swing[1]),det:R(5,11),lag:R(.006,.016),rev:{trad:.8,funeral:1.4,sludge:.5,stoner:.9,drone:1.5,deathdoom:1.1,epic:1.1}[style],
     kit:genKit(r,style),cymR:pickW(r,ST.cymR),cymV:pickW(r,ST.cymV),cymC:r()<.5?'crash4':'crash',snare:pickW(r,ST.snare),fsn:r()<.5,chug:r()<(style==='sludge'?.7:.35),
     loose:{sludge:.011,stoner:.009,funeral:.006,drone:.005}[style]||.007,harm:r()<ST.harm,opener:pickW(r,OPEN[style]),bars:[],secs:[]};
-  song.name=genName(r);
+  song.name=genName(r,style);
   song.introAtm=pickW(r,{funeral:[['wind',3],['rain',1],['hum',1],['none',1]],drone:[['hum',3],['wind',2],['none',1]],sludge:[['hum',3],['none',2],['rain',1]]}[style]||[['none',2],['hum',2],['wind',1.5],['rain',1.2]]);
   song.introEnd=pickW(r,[['hit',2.5],['fill',2],['squeal',1.2],['count',1],['stop',1]]);song.introHat=r()<.5;song.fbN=pick(r,[19,24,31,36]);
   song.introStage=pick(r,[[1,2],[2,3],[1,3],[2,2],[1,1]]);song.tomPat=pick(r,[[0,3,6,8,11,14],[0,4,8,12],[0,6,8,14],[0,2,4,8,10,12],[0,3,8,11]]);
@@ -627,7 +660,7 @@ function makeEngine(ctx,live){
   for(const [p,inv] of [[-.55,1],[.55,-1]]){const dl=ctx.createDelay(.02);dl.delayTime.value=.004;const sg=G(inv);E.lesD.connect(sg);sg.connect(dl.delayTime);const tr=G(.78);const tg=G(inv);E.les.connect(E.lesT);E.lesT.connect(tg);tg.connect(tr.gain);od.connect(dl);dl.connect(tr);tr.connect(pan(p,E.b.keys.i))}
   E.bellIn=G();E.bellIn.connect(E.b.keys.i);
   /* vocals */
-  E.voxIn=G();E.vxSat=WS(tanhN(1.2),'2x');const vo=E.real?chain(E.voxIn,BQ('highpass',80,.7),comp(-24,6,3,.005,.15),E.vxSat,BQ('peaking',330,1,-2),BQ('peaking',1900,.9,1.5),BQ('lowpass',8000,.6),G(1.9)):chain(E.voxIn,BQ('highpass',100,.7),comp(-24,6,3,.005,.15),BQ('peaking',2800,1,2),G(2.4));vo.connect(E.b.vox.i);E.voxDl=G(0);vo.connect(E.voxDl);E.voxDl.connect(E.dlIn);
+  E.voxIn=G();E.vxSat=WS(tanhN(1.2),'2x');const vo=E.real?chain(E.voxIn,BQ('highpass',80,.7),comp(-24,6,3,.005,.15),E.vxSat,BQ('peaking',330,1,-2),BQ('peaking',1900,.9,1.5),BQ('lowpass',7000,.6),G(1.9)):chain(E.voxIn,BQ('highpass',100,.7),comp(-24,6,3,.005,.15),BQ('peaking',2800,1,2),G(2.4));vo.connect(E.b.vox.i);E.voxDl=G(0);vo.connect(E.voxDl);E.voxDl.connect(E.dlIn);
   E.atmIn=E.b.atmos.i;
   if(E.real){/* mix stage like a record: each group compressed and EQ'd, guitars and drums in one room, a mastering EQ before the master dynamics */
     const ins=(b,...nodes)=>{b.i.disconnect();chain(b.i,...nodes,b.v)};
@@ -656,7 +689,7 @@ function applyMix(E,now){
   const s=E.cur||{rev:1};
   if(E.out&&E===LE)set(E.out.gain,P.vol);
   set(E.b.gtr.v.gain,P.gtr*1.1);set(E.b.bass.v.gain,P.bass*1.1);set(E.b.drums.v.gain,P.drums*1.1);set(E.b.keys.v.gain,P.keys*1.1);set(E.b.lead.v.gain,P.lead*1.1);set(E.b.vox.v.gain,P.vox*1.15);set(E.b.atmos.v.gain,P.atmos*1.2);
-  const rv=P.rev*2*s.rev;set(E.sd.gtr.gain,.07*rv);set(E.sd.keys.gain,.35*rv);set(E.sd.lead.gain,.25*rv);set(E.sd.vox.gain,(E.real?.3:.3)*rv);set(E.sd.atmos.gain,.45*rv);set(E.sd.drums.gain,.06*rv);
+  const rv=P.rev*2*s.rev;set(E.sd.gtr.gain,.07*rv);set(E.sd.keys.gain,.35*rv);set(E.sd.lead.gain,.25*rv);set(E.sd.vox.gain,(E.real?.2:.3)*rv);set(E.sd.atmos.gain,.45*rv);set(E.sd.drums.gain,.06*rv);
   set(E.roomOut.gain,P.room*(E.real?1.5:1.1));if(E.cur)setAmp(E,E.cur);
   const M=E.M;set(M.low.gain,P.mLow);set(M.mid.gain,P.mMid);set(M.high.gain,P.mHigh);set(M.width.gain,P.mWidth);
   const gt=-4-16*P.mGlue,gr=1.5+2.5*P.mGlue;set(M.glue.threshold,gt);set(M.glue.ratio,gr);set(M.glueMk.gain,dbg(-mkDb(gt,gr)));
@@ -948,17 +981,17 @@ function synVox(sr,o){
 const VAREA={"i":[0.69,2.46,8.99,11.89,5.97,2,0.81,0.85,2.14,5.08],"e":[0.96,1.78,3.27,3.32,2.32,1.73,1.9,3.11,6.1,10.53],"a":[0.91,0.81,0.7,0.82,1.91,5.07,8.15,8.44,6.66,5.47],"o":[1.35,0.65,0.4,0.54,1.28,3.88,7.14,6.05,3.18,1.78],"u":[9.11,4.4,2.16,1.82,2.27,3.7,5.5,4.29,1.81,0.79]};
 const VXS=[0,.12,.25,.38,.5,.62,.72,.82,.91,1];
 const VKIND={
-  clean:{n:26,Rd:1.25,jit:.007,shim:.045,asp:.04,rough:0,sub:0,ff:0,sat:0,vib:1,tension:0,gR:.8,fade:.9994,map:{}},
-  demon:{n:31,Rd:1.9,jit:.02,shim:.1,asp:.09,rough:.4,sub:.4,ff:.3,sat:.7,vib:0,tension:.2,gR:.74,fade:.9993,map:{i:'e'}},
-  growl:{n:30,Rd:1.4,jit:.05,shim:.3,asp:.25,rough:1,sub:.55,ff:.9,sat:1.8,vib:0,tension:.6,gR:.7,fade:.9992,map:{i:'u',e:'o'}},
-  scream:{n:25,Rd:.8,jit:.04,shim:.25,asp:.4,rough:.8,sub:.25,ff:.8,sat:2.4,vib:0,tension:1,gR:.72,fade:.9992,map:{i:'e'}}};
+  clean:{n:26,Rd:1.0,jit:.007,shim:.04,asp:.015,rough:0,sub:0,ff:0,sat:0,vib:1,tension:0,gR:.82,fade:.9994,map:{}},
+  demon:{n:31,Rd:1.25,jit:.018,shim:.08,asp:.03,rough:.4,sub:.4,ff:.3,sat:.8,vib:0,tension:.2,gR:.77,fade:.9993,map:{i:'e'}},
+  growl:{n:30,Rd:1.1,jit:.045,shim:.25,asp:.06,rough:1.1,sub:.55,ff:.9,sat:2.4,vib:0,tension:.6,gR:.72,fade:.9992,map:{i:'u',e:'o'}},
+  scream:{n:25,Rd:.75,jit:.04,shim:.22,asp:.16,rough:.8,sub:.25,ff:.8,sat:2.4,vib:0,tension:1,gR:.74,fade:.9992,map:{i:'e'}}};
 /* place of articulation as a fraction of the tract (glottis 0, lips 1), constriction area, and noise colour */
 const VPL={k:[.6,.02,2500],g:[.6,.02,2000],t:[.9,.02,4500],d:[.9,.02,4000],n:[.9,.02,0],l:[.9,.3,0],s:[.92,.12,6000],z:[.92,.12,5500],sh:[.84,.18,3000],
   p:[1,.02,1500],b:[1,.02,1200],m:[1,.02,0],f:[1,.1,3500],v:[1,.12,3000],r:[.9,.5,0],w:[1,.15,0],h:[0,0,1500]};
 
   /* an inhale before a phrase: air drawn through an open throat, no voice */
   if(o.breath){const r=rngFrom(o.seed>>>0),n=Math.ceil(o.dur*sr),y=new Float32Array(n);for(let i=0;i<n;i++)y[i]=r()*2-1;bqRun(y,bqCo('hp',500,.7,sr));bqRun(y,bqCo('bp',o.kind==='clean'?1600:1100,.7,sr));bqRun(y,bqCo('lp',4500,.7,sr));
-    for(let i=0;i<n;i++){const x=i/n;y[i]*=.022*Math.sin(Math.PI*Math.pow(x,.7))**1.5*(.85+.15*Math.sin(i/sr*2*Math.PI*3))}return y}
+    for(let i=0;i<n;i++){const x=i/n;y[i]*=.011*Math.sin(Math.PI*Math.pow(x,.7))**1.5*(.85+.15*Math.sin(i/sr*2*Math.PI*3))}return y}
   const K=Object.assign({},VKIND[o.kind]||VKIND.clean,o.K||{}),r=rngFrom(o.seed>>>0),R=()=>r()*2-1,gs=()=>(r()+r()+r()+r()-2)*.866;
   const take=o.take||0,nT=Math.round(K.n*(1+(take?.03:0))),cons=o.cons||'',pl=VPL[cons],leg=!!o.leg;
   const vel=o.vel||1,dur=o.dur,tail=o.nextLeg?.06:.3,N=Math.ceil((dur+tail)*sr),y=new Float32Array(N);
@@ -1018,7 +1051,7 @@ const VPL={k:[.6,.02,2500],g:[.6,.02,2000],t:[.9,.02,4500],d:[.9,.02,4000],n:[.9
     rv+=(gs()*.9-rv)*.02;rough+=(rv-rough)*.01;
     let src=g*va*vel;
     let asp=nzA[i]*(K.asp*(.4+open))*va*vel+(cons==='h'&&t<vOn+.02?nzA[i]*.075*vel*Math.min(1,t/.02):0);
-    if(K.rough){const m=1+K.rough*.9*Math.sin(2*Math.PI*f*ffRate*t+rough*6)*(.6+.4*rough);src*=m;asp*=1+K.rough*1.4*Math.max(0,m-.5)}
+    if(K.rough){const m=1+K.rough*.9*Math.sin(2*Math.PI*f*ffRate*t+rough*6)*(.6+.4*rough);src*=m;asp*=1+K.rough*.7*Math.max(0,m-.5)}
     let gin=(src+asp)*.25;
     if(K.sat)gin=Math.tanh(gin*(1+K.sat*2))/(1+K.sat*.6);
     rG+=aG*(Lt[0]-rG);rL+=aL*(Rt[nT-1]-rL);jR[0]=rG*gR+gin;jL[nT]=rL*lR;
@@ -1033,7 +1066,7 @@ const VPL={k:[.6,.02,2500],g:[.6,.02,2000],t:[.9,.02,4500],d:[.9,.02,4000],n:[.9
     const rad=out-.92*lpL;lpL=out;y[i]=rad}
   /* fade the tail, keep a fixed level per voice type so dynamics survive */
   const fN=Math.floor(sr*.02);for(let i=0;i<fN;i++)y[N-1-i]*=i/fN;
-  const lv={clean:3,demon:3.2,growl:2.2,scream:1.8}[o.kind]||3;for(let i=0;i<N;i++)y[i]*=lv;return y}
+  const lv={clean:3,demon:3.2,growl:3,scream:2.2}[o.kind]||3;for(let i=0;i<N;i++)y[i]*=lv;return y}
 let VXG=1;const vxSpec=(sr,o)=>['vx|'+sr+'|'+[o.breath?'br':'',o.kind,o.f0,o.pf0,o.V,o.V2,o.P0,o.cons,+o.leg,+o.nextLeg,o.dur,o.take,o.seed].join(','),'vox',[sr,o]];
 /* every sung syllable of a bar, as worker jobs: the lead take in the centre and, for the harsh voices, a quieter second take just off to one side */
 function voxPlan(song,bi,sr){const B=song.bars[bi],out=[];if(!B||!B.vox.length)return out;const st=15/B.bpm,VK=song.vox,nb=song.bars[bi+1],pb=song.bars[bi-1],sd=song.id%2?1:-1;
