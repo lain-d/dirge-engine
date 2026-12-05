@@ -781,8 +781,8 @@ function cachePut(key,b){if(BUFS.has(key))return BUFS.get(key);BUFS.set(key,b);b
   while(bufBytes>80e6&&BUFS.size>1){const [k,v]=BUFS.entries().next().value;BUFS.delete(k);bufBytes-=v.length*4*v.numberOfChannels}return b}
 /* the heavy string and drum maths runs in a worker, so the scheduler never waits on it */
 let WK,wid=0;const WQ=new Map(),PEND=new Map();
-function wk(){if(WK!==undefined)return WK;try{const src=[rngFrom,bqCo,bqRun,apPd,ksString,resBank,pulse,synDrum,synCym,synGrowl,synGlot].map(f=>f.toString()).join('\n')+
-    '\nconst F={ks:ksString,drum:synDrum,cym:synCym,growl:synGrowl,glot:synGlot};onmessage=e=>{const d=e.data;try{const y=F[d.fn](...d.args);postMessage({id:d.id,y},[y.buffer])}catch(err){postMessage({id:d.id,y:null})}}';
+function wk(){if(WK!==undefined)return WK;try{const src=[rngFrom,bqCo,bqRun,apPd,ksString,resBank,pulse,synDrum,synCym,synGrowl,synGlot,synVox].map(f=>f.toString()).join('\n')+
+    '\nconst F={ks:ksString,drum:synDrum,cym:synCym,growl:synGrowl,glot:synGlot,vox:synVox};onmessage=e=>{const d=e.data;try{const y=F[d.fn](...d.args);postMessage({id:d.id,y},[y.buffer])}catch(err){postMessage({id:d.id,y:null})}}';
   WK=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));WK.onmessage=e=>{const c=WQ.get(e.data.id);WQ.delete(e.data.id);if(c)c(e.data.y)};WK.onerror=()=>{WK=null;for(const c of WQ.values())c(null);WQ.clear()}}catch(e){WK=null}return WK}
 function want(sp){const key=sp[0];if(BUFS.has(key))return Promise.resolve();if(PEND.has(key))return PEND.get(key);const w=wk();if(!w)return Promise.resolve();
   const id=++wid,p=new Promise(res=>{WQ.set(id,y=>{if(y&&!BUFS.has(key))cachePut(key,mkBuf(sp[2][0],y));PEND.delete(key);res()})});w.postMessage({id,fn:sp[1],args:sp[2]});PEND.set(key,p);return p}
@@ -823,7 +823,7 @@ const gSpec=(sr,m,rr,kind,d)=>{const mute=kind==='mute',L=mute?.6:lenB(d);return
 const bSpec=(sr,m,rr,mute,d)=>{const L=mute?.6:lenB(d);return['b3|'+sr+'|'+m+'|'+rr+'|'+(mute?1:0)+'|'+L,'ks',[sr,mtof(m),L,{seed:m*17+rr*5,t60:9,S:.3,lo:mute?.35:8,hi:mute?.05:.6,fh:1000,vel:75,bright:.9,pick:.13+rr*.035,pickup:.2,lp:mute?1500:4500,disp:-.35,ds:3,buzz:mute?0:.1+rr*.05,scrape:1300+rr*300,sa:mute?.15:.28}]]};
 const lSpec=(sr,m,d)=>{const L=lenB(d);return['l|'+sr+'|'+m+'|'+L,'ks',[sr,mtof(m),L,{seed:m*13,t60:5,S:.32,bright:.7,pick:.18,pickup:.1,disp:-.15,ds:1}]]};
 const cSpec=(sr,m)=>['c|'+sr+'|'+m,'ks',[sr,mtof(m),6,{seed:m*11,t60:3.2,S:.22,bright:.6,pick:.22,pickup:.28,lp:5000,disp:-.2,ds:1}]];
-const WFN={ks:(...a)=>ksString(...a),drum:(...a)=>synDrum(...a),cym:(...a)=>synCym(...a),growl:(...a)=>synGrowl(...a),glot:(...a)=>synGlot(...a)};
+const WFN={ks:(...a)=>ksString(...a),drum:(...a)=>synDrum(...a),cym:(...a)=>synCym(...a),growl:(...a)=>synGrowl(...a),glot:(...a)=>synGlot(...a),vox:(...a)=>synVox(...a)};
 const getB=sp=>cacheGet(sp[0],()=>mkBuf(sp[2][0],WFN[sp[1]](...sp[2])));
 const gtrBuf=(...a)=>getB(gSpec(...a)),bassBuf=(...a)=>getB(bSpec(...a)),leadBuf=(...a)=>getB(lSpec(...a)),cleanBuf=(...a)=>getB(cSpec(...a));
 /* ---- modal drums ---- */
@@ -939,6 +939,110 @@ function synGrowl(sr,kind){const sc=kind==='scream',n=sr*3,y=new Float32Array(n)
   while(t<n){const per=sr/((sc?175:68)*(1+(r()-.5)*(sc?.3:.55))),a=.6+.4*r(),s=r()<.5?1:-1;for(let i=0;i<per*.6&&t+i<n;i++)y[Math.floor(t+i)]+=s*a*Math.exp(-i/(sr*.0018))*Math.sin(i/(sr*.0004));t+=per}
   const nz=new Float32Array(n);for(let i=0;i<n;i++)nz[i]=r()*2-1;bqRun(nz,bqCo('bp',sc?2500:900,.5,sr));for(let i=0;i<n;i++)y[i]+=nz[i]*(sc?1.4:.9);
   const f=Math.floor(sr*.05);for(let i=0;i<f;i++){const w=i/f;y[i]=y[i]*w+y[n-f+i]*(1-w)}let pk=1e-9;for(let i=0;i<n;i++)pk=Math.max(pk,Math.abs(y[i]));for(let i=0;i<n;i++)y[i]/=pk;return y}
+/* physical voice: an LF glottal pulse source (with the false-fold rattle of a growl when asked) driving a Kelly-Lochbaum tube whose shape
+   moves between vowel shapes fitted to measured male formants, with turbulence injected at constrictions for consonants */
+function synVox(sr,o){
+const VAREA={"i":[0.69,2.46,8.99,11.89,5.97,2,0.81,0.85,2.14,5.08],"e":[0.96,1.78,3.27,3.32,2.32,1.73,1.9,3.11,6.1,10.53],"a":[0.91,0.81,0.7,0.82,1.91,5.07,8.15,8.44,6.66,5.47],"o":[1.35,0.65,0.4,0.54,1.28,3.88,7.14,6.05,3.18,1.78],"u":[9.11,4.4,2.16,1.82,2.27,3.7,5.5,4.29,1.81,0.79]};
+const VXS=[0,.12,.25,.38,.5,.62,.72,.82,.91,1];
+const VKIND={
+  clean:{n:25,Rd:1.05,jit:.006,shim:.04,asp:.035,rough:0,sub:0,ff:0,sat:0,vib:1,tension:0},
+  demon:{n:30,Rd:1.6,jit:.018,shim:.09,asp:.08,rough:.35,sub:.35,ff:.25,sat:.6,vib:0,tension:.2},
+  growl:{n:29,Rd:1.3,jit:.05,shim:.3,asp:.25,rough:1,sub:.55,ff:.9,sat:1.8,vib:0,tension:.6},
+  scream:{n:24,Rd:.75,jit:.04,shim:.25,asp:.4,rough:.8,sub:.25,ff:.8,sat:2.4,vib:0,tension:1}};
+/* place of articulation as a fraction of the tract (glottis 0, lips 1), constriction area, and noise colour */
+const VPL={k:[.6,.02,2500],g:[.6,.02,2000],t:[.9,.02,4500],d:[.9,.02,4000],n:[.9,.02,0],l:[.9,.3,0],s:[.92,.12,6000],z:[.92,.12,5500],sh:[.84,.18,3000],
+  p:[1,.02,1500],b:[1,.02,1200],m:[1,.02,0],f:[1,.1,3500],v:[1,.12,3000],r:[.9,.5,0],w:[1,.15,0],h:[0,0,1500]};
+
+  /* an inhale before a phrase: air drawn through an open throat, no voice */
+  if(o.breath){const r=rngFrom(o.seed>>>0),n=Math.ceil(o.dur*sr),y=new Float32Array(n);for(let i=0;i<n;i++)y[i]=r()*2-1;bqRun(y,bqCo('hp',500,.7,sr));bqRun(y,bqCo('bp',o.kind==='clean'?1600:1100,.7,sr));bqRun(y,bqCo('lp',4500,.7,sr));
+    for(let i=0;i<n;i++){const x=i/n;y[i]*=.022*Math.sin(Math.PI*Math.pow(x,.7))**1.5*(.85+.15*Math.sin(i/sr*2*Math.PI*3))}return y}
+  const K=Object.assign({},VKIND[o.kind]||VKIND.clean,o.K||{}),r=rngFrom(o.seed>>>0),R=()=>r()*2-1,gs=()=>(r()+r()+r()+r()-2)*.866;
+  const take=o.take||0,nT=Math.round(K.n*(1+(take?.03:0))),cons=o.cons||'',pl=VPL[cons],leg=!!o.leg;
+  const vel=o.vel||1,dur=o.dur,tail=o.nextLeg?.06:.3,N=Math.ceil((dur+tail)*sr),y=new Float32Array(N);
+  const plos='kgtdpb'.includes(cons)&&cons!=='',fric=['s','z','sh','f','v'].includes(cons),nasal=cons==='m'||cons==='n',voicedC='gdbzvmnlrw'.includes(cons)&&cons!=='';
+  /* timeline: consonant, then the vowel */
+  const tc=leg||!cons?0:plos?.05+.02*r():fric?.09+.03*r():cons==='h'?.07:nasal?.07:cons==='r'?.11:cons==='l'||cons==='w'?.06:0;
+  const vOn=tc,rel=o.nextLeg?.04:o.kind==='clean'?.16:.12,tEnd=dur;
+  /* pitch contour in cents around the note */
+  const f0=o.f0*(o.kind==='growl'?.5:1)*Math.pow(2,(take?6:-3)/1200),pf=o.pf0?o.pf0*(o.kind==='growl'?.5:1):0;
+  const scoop=leg?0:o.kind==='clean'?-(70+90*r()):-(120+150*r()),vibD=K.vib?(28+16*r()):0,vibR=5.1+.7*r(),vibOn=.28+.15*r();
+  let drift=0,dv=0;
+  const cents=t=>{let c=0;if(leg&&pf)c+=1200*Math.log2(pf/f0)*Math.exp(-t/.035);else if(t<vOn+.15)c+=scoop*Math.exp(-Math.max(0,t-vOn)/.045);
+    if(vibD&&t>vOn+vibOn)c+=vibD*Math.min(1,(t-vOn-vibOn)/.35)*Math.sin(2*Math.PI*vibR*t);if(o.kind==='demon')c-=35*Math.min(1,t/dur);
+    if(!o.nextLeg&&t>tEnd-.12)c-=(o.kind==='clean'?60:140)*((t-(tEnd-.12))/.12)**2;return c+drift};
+  /* amplitude of voicing and of breath over time */
+  const vAmp=t=>{let a;if(t<vOn)a=voicedC?(nasal?.55:cons==='r'||cons==='l'||cons==='w'?.8:.35):0;else a=Math.min(1,(t-vOn)/(leg?.025:plos?.012:.04));
+    a*=1-.12*Math.min(1,(t-vOn)/Math.max(.3,dur));if(t>tEnd-rel)a*=Math.max(0,(tEnd-t)/rel)**1.3;return t>=tEnd?0:a};
+  /* tract shapes */
+  const cp0=VAREA[o.P0]||VAREA[o.V]||VAREA.a,cp1=VAREA[o.V]||VAREA.a,cp2=o.V2?VAREA[o.V2]:null;
+  const shape=(cp,out)=>{for(let i=0;i<nT;i++){const x=i/(nT-1);let j=0;while(j<VXS.length-2&&x>VXS[j+1])j++;const u=(x-VXS[j])/(VXS[j+1]-VXS[j]),w=.5-.5*Math.cos(Math.PI*u);out[i]=Math.exp(Math.log(cp[j])*(1-w)+Math.log(cp[j+1])*w)}return out};
+  const S0=shape(cp0,new Float64Array(nT)),S1=shape(cp1,new Float64Array(nT)),S2=cp2?shape(cp2,new Float64Array(nT)):null,A=new Float64Array(nT),kf=new Float64Array(nT);
+  /* growl and demon: a lowered larynx and a squeezed space just above the vocal folds, where the false folds rattle */
+  const ffz=Math.max(1,Math.round(nT*.12));
+  const setShape=t=>{const g=leg||!cons?Math.min(1,t/.07):Math.min(1,Math.max(0,(t-vOn+.02)/.06)),gg=g*g*(3-2*g);
+    for(let i=0;i<nT;i++)A[i]=S0[i]*(1-gg)+S1[i]*gg;
+    if(S2&&t>dur*.55){const h=Math.min(1,(t-dur*.55)/(dur*.25)),hh=h*h*(3-2*h);for(let i=0;i<nT;i++)A[i]=A[i]*(1-hh)+S2[i]*hh}
+    if(K.ff)for(let i=1;i<=ffz;i++)A[i]*=1-.45*K.ff*(1-i/(ffz+1));
+    if(pl&&cons!=='h'&&t<vOn+.03){let c=pl[1];if(cons==='r')c=.04+.9*(.5+.5*Math.sin(2*Math.PI*27*t));
+      const rel2=t>vOn-.005?Math.min(1,(t-vOn+.005)/.035):0,ac=c+(1-c)*0+rel2*4,ip=pl[0]*(nT-1);
+      for(let i=0;i<nT;i++){const w=Math.exp(-(((i-ip)/(nT*.06))**2));A[i]=A[i]*(1-w)+Math.min(A[i],ac)*w}}
+    for(let i=0;i<nT;i++)A[i]=Math.max(.015,A[i]);for(let i=1;i<nT;i++)kf[i]=(A[i-1]-A[i])/(A[i-1]+A[i])};
+  /* consonant noise levels, set so each sits where it does against the vowel in speech (an s about 10 dB under the vowel, an f about 20) */
+  const cG={s:.05,z:.045,sh:.1,f:.14,v:.2,k:1,g:1,t:1,d:1,p:1,b:1}[cons]||1;
+  /* noise sources, pre-coloured */
+  const nzA=new Float32Array(N),nzF=new Float32Array(N);for(let i=0;i<N;i++){nzA[i]=R();nzF[i]=R()}
+  {const lc=o.kind==='growl'?1500:o.kind==='scream'?2600:o.kind==='demon'?1300:2200;bqRun(nzA,bqCo('hp',180,.7,sr));bqRun(nzA,bqCo('lp',lc,.7,sr));bqRun(nzA,bqCo('lp',lc*1.3,.6,sr))}if(pl&&pl[2])bqRun(nzF,bqCo('bp',pl[2],cons==='s'||cons==='z'?1.2:.8,sr));
+  /* LF glottal pulse, one period at a time */
+  const lf=(Rd)=>{Rd=Math.min(2.7,Math.max(.5,Rd));const Ra=-.01+.048*Rd,Rk=.224+.118*Rd,Rg=(Rk/4)*(.5+1.2*Rk)/(.11*Rd-Ra*(.5+1.2*Rk)),Ta=Ra,Tp=1/(2*Rg),Te=Tp+Tp*Rk,eps=1/Ta,shift=Math.exp(-eps*(1-Te)),Dl=1-shift;
+    let rhs=(1/eps)*(shift-1)+(1-Te)*shift;rhs/=Dl;const tli=-(Te-Tp)/2+rhs,tui=-tli,om=Math.PI/Tp,s=Math.sin(om*Te),yy=-Math.PI*s*tui/(Tp*2),z=Math.log(yy),al=z/(Tp/2-Te),E0=-1/(s*Math.exp(al*Te));
+    return x=>x>Te?(-Math.exp(-eps*(x-Te))+shift)/Dl:E0*Math.exp(al*x)*Math.sin(om*x)};
+  let wave=lf(K.Rd),ph=1,per=1,pAmp=1,pk=0,sub=1;
+  const Rt=new Float64Array(nT),Lt=new Float64Array(nT),jR=new Float64Array(nT+1),jL=new Float64Array(nT+1);
+  /* high frequencies leave through the lips and soak into the throat walls, so reflections at both ends are low-passed: upper formants get the wide bandwidths of a real voice */
+  const gR=.9,lR=-.95,fade=.9995,aL=1-Math.exp(-2*Math.PI*3000/sr),aG=1-Math.exp(-2*Math.PI*4000/sr);let lpL=0,rL=0,rG=0;
+  /* the nasal passage, heard on m and n: two fixed resonances fed by the voice */
+  const nas=[bqCo('bp',260,3,sr),bqCo('bp',2200,4,sr)],ns=[[0,0,0,0],[0,0,0,0]];
+  let rough=0,rv=0,hp1=0,hpx=0;const ffRate=.5;
+  for(let i=0;i<N;i++){const t=i/sr;
+    if(i%32===0){setShape(t);dv+=gs()*.6-dv*.02;drift+=dv*.05-drift*.004;drift=Math.max(-25,Math.min(25,drift))}
+    /* new glottal period */
+    const f=f0*Math.pow(2,cents(t)/1200);ph+=f/sr/per;
+    if(ph>=1){ph-=1;per=1+gs()*K.jit;pAmp=1+gs()*K.shim;sub=-sub;if(K.tension)wave=lf(K.Rd*(1+gs()*.08))}
+    const x=Math.min(ph,1);let g=wave(x)*pAmp;
+    if(K.sub)g*=1-K.sub*(sub>0?0:1)*.9;               // period doubling: every other pulse weaker
+    const open=x<.6?Math.sin(Math.PI*x/.6):0,va=vAmp(t);
+    /* false-fold rattle: slow, irregular modulation of the airflow, like a gravelly throat */
+    rv+=(gs()*.9-rv)*.02;rough+=(rv-rough)*.01;
+    let src=g*va*vel;
+    let asp=nzA[i]*(K.asp*(.4+open))*va*vel+(cons==='h'&&t<vOn+.02?nzA[i]*.075*vel*Math.min(1,t/.02):0);
+    if(K.rough){const m=1+K.rough*.9*Math.sin(2*Math.PI*f*ffRate*t+rough*6)*(.6+.4*rough);src*=m;asp*=1+K.rough*1.4*Math.max(0,m-.5)}
+    let gin=(src+asp)*.25;
+    if(K.sat)gin=Math.tanh(gin*(1+K.sat*2))/(1+K.sat*.6);
+    rG+=aG*(Lt[0]-rG);rL+=aL*(Rt[nT-1]-rL);jR[0]=rG*gR+gin;jL[nT]=rL*lR;
+    for(let j=1;j<nT;j++){const w=kf[j]*(Rt[j-1]+Lt[j]);jR[j]=Rt[j-1]-w;jL[j]=Lt[j]+w}
+    /* turbulence at the constriction */
+    if(pl&&pl[2]&&cons!=='h'){const ip=Math.min(nT-2,Math.round(pl[0]*(nT-1))),on=t<vOn?(plos?0:1):t<vOn+.045?(plos?1.4*Math.exp(-(t-vOn)/.012)+(('ktp'.includes(cons))?.5*Math.exp(-(t-vOn)/.03):0):Math.max(0,1-(t-vOn)/.03)):0;
+      if(on>0){const nn=nzF[i]*on*Math.min(1,t/.025)*.035*cG*vel*(fric&&voicedC?(.5+open):1);jR[ip+1]+=nn;jL[ip+1]+=nn}}
+    for(let j=0;j<nT;j++){Rt[j]=jR[j]*fade;Lt[j]=jL[j+1]*fade}
+    let out=Rt[nT-1];
+    if(nasal&&t<vOn+.04){let z=src*.25*(t<vOn?1:Math.max(0,1-(t-vOn)/.04)),zz=0;for(let q=0;q<2;q++){const c=nas[q],s=ns[q],v2=c[0]*z+c[1]*s[0]+c[2]*s[1]-c[3]*s[2]-c[4]*s[3];s[1]=s[0];s[0]=z;s[3]=s[2];s[2]=v2;zz+=v2*(q?.3:1)}out+=zz}
+    /* radiation from the lips: a gentle first difference */
+    const rad=out-.92*lpL;lpL=out;y[i]=rad}
+  /* fade the tail, keep a fixed level per voice type so dynamics survive */
+  const fN=Math.floor(sr*.02);for(let i=0;i<fN;i++)y[N-1-i]*=i/fN;
+  const lv={clean:3,demon:3.2,growl:2.2,scream:1.8}[o.kind]||3;for(let i=0;i<N;i++)y[i]*=lv;return y}
+let VXG=1;const vxSpec=(sr,o)=>['vx|'+sr+'|'+[o.breath?'br':'',o.kind,o.f0,o.pf0,o.V,o.V2,o.P0,o.cons,+o.leg,+o.nextLeg,o.dur,o.take,o.seed].join(','),'vox',[sr,o]];
+/* every sung syllable of a bar, as worker jobs: the lead take in the centre and, for the harsh voices, a quieter second take just off to one side */
+function voxPlan(song,bi,sr){const B=song.bars[bi],out=[];if(!B||!B.vox.length)return out;const st=15/B.bpm,VK=song.vox,nb=song.bars[bi+1],pb=song.bars[bi-1],sd=song.id%2?1:-1;
+  let pv=null,pn=0;if(B.vox[0].leg&&pb&&pb.vox.length){const q=pb.vox[pb.vox.length-1];pv=q.v;pn=q.n}
+  B.vox.forEach((v,k)=>{const nx=B.vox[k+1]||(nb&&nb.vox[0]&&nb.vox[0].s===0?nb.vox[0]:null),leg=!!v.leg&&!!pn,V='aeiou'.includes(v.v)&&v.v?v.v:'o',d=v.l*st;
+    /* a breath before a line that follows a pause */
+    const pe=k?B.vox[k-1].s+B.vox[k-1].l:(pb&&pb.vox.length?pb.vox[pb.vox.length-1].s+pb.vox[pb.vox.length-1].l-16:-99);
+    if(!leg&&(v.s-pe)*st>.7){const bd=Math.min(.45,(v.s-pe)*st-.15);out.push({s:v.s,dt:-bd-.03,g:1,pan:0,sp:vxSpec(sr,{kind:VK,breath:1,f0:0,pf0:0,V:'a',V2:null,P0:null,cons:'',leg:false,nextLeg:false,dur:+bd.toFixed(3),take:9,seed:((song.id%100003)*37+bi*53+k)>>>0})})}
+    const base={kind:VK,f0:+mtof(v.n).toFixed(3),pf0:leg?+mtof(pn).toFixed(3):0,V,V2:'aeiou'.includes(v.v2)&&v.v2?v.v2:null,P0:leg?('aeiou'.includes(pv)&&pv?pv:'o'):null,cons:leg?'':(v.c||''),leg,nextLeg:!!(nx&&nx.leg),dur:+(d+.07).toFixed(3)};
+    const takes=VK==='clean'?[[0,0,1,0]]:[[0,0,.9,0],[1,.012+.0014*((song.id+bi*7+k*13)%10),.33,.4*sd]];
+    for(const [tk,dt,g,pan] of takes){const o={...base,take:tk,seed:((song.id%100003)*31+bi*977+k*131+tk*7)>>>0};out.push({s:v.s,dt,g:g*(v.g||1),pan,sp:vxSpec(sr,o)})}
+    pv=V;pn=v.n});return out}
 const vSpec=(sr,kind)=>['v|'+sr+'|'+kind,'growl',[sr,kind]];const gvSpec=(sr,kind,vr)=>['gv|'+sr+'|'+kind+'|'+(vr||0),'glot',[sr,kind,vr||0]];const glotBuf=(sr,kind,vr)=>getB(gvSpec(sr,kind,vr));const growlBuf=(sr,kind)=>getB(vSpec(sr,kind));
 
 /* realistic amp: overdrive into two clipping stages, tone stack, power amp sag, a 4x12 cabinet with cone break-up, two blended mics */
@@ -1058,7 +1162,7 @@ function prewarm(song,sr,from,to){const sp=from===0?deepList(kitSpecs(sr,song)):
     for(const e of B.lead){sp.push(lSpec(sr,e.n,e.l*st));if(e.h!=null)sp.push(lSpec(sr,e.h,e.l*st))}
     for(const k of B.keys)if(k.kind==='clean')sp.push(cSpec(sr,k.n))
     for(const x of B.fx)if(x.k==='swell')for(const iv of [0,7,12])for(const rr of [0,1,2])sp.push(gSpec(sr,song.root+x.n+iv,rr,'swell',(x.l||16)*st))}
-  if(from===0&&['growl','scream','demon','clean'].includes(song.vox))sp.push(gvSpec(sr,song.vox,0),gvSpec(sr,song.vox,1));
+  if(P.engine!=='retro'&&['growl','scream','demon','clean'].includes(song.vox))for(let i=from;i<Math.min(to,song.bars.length);i++)for(const x of voxPlan(song,i,sr))sp.push(x.sp);
   const seen=new Set();return Promise.all(sp.filter(x=>!seen.has(x[0])&&seen.add(x[0])).map(want))}
 
 /* =============== scheduler =============== */
@@ -1078,10 +1182,8 @@ function scheduleBar(E,song,bi,t,drumsOnly){
   let pv=null;if(song.vox){const VK=song.vox,human=['growl','demon','clean','scream'].includes(VK);
     for(const v of B.vox){const tt=T(v.s),d=v.l*st;
       if(!R||!human){const k=R?VK:({demon:'chant',clean:'wail'}[VK]||VK);(R?voiceR:voice)(E,k,v.n+(VK==='demon'&&!R?12:0),tt,d,v.v,v.g||1,pv);pv=v.v;continue}
-      /* each syllable is held into the next; harsh and demonic lines are double-tracked left and right like a record */
-      const O={V:VT[v.v]?v.v:'o',V2:v.v2||null,cons:v.c==null?'':v.c,legato:!!v.leg,tail:.1},len=d+.07,dbl=VK!=='clean';
-      if(dbl){const sd=song.id%2?1:-1;voiceH(E,VK,v.n,tt,len,null,(v.g||1)*.85,pv,!v.leg,{...O,dbl:1,vr:0,det:-3});voiceH(E,VK,v.n,tt+.012+RND()*.014,len,null,(v.g||1)*.31,pv,!v.leg,{...O,pan:.4*sd,dbl:1,vr:1,det:8})}
-      else voiceH(E,VK,v.n,tt,len,null,v.g||1,pv,!v.leg,O);pv=O.V}}
+      }
+    if(R&&human)for(const x of voxPlan(song,bi,E.ctx.sampleRate)){const s=srcAt(E,getB(x.sp),T(x.s)+x.dt),g=E.G(x.g*VXG);s.connect(g);g.connect(x.pan?E.pan(x.pan,E.voxIn):E.voxIn)}}
   for(const x of B.fx)fxEvent(E,song,x,T(x.s),(x.l||16)*st)}
 
 /* =============== player =============== */
