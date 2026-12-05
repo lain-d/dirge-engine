@@ -444,7 +444,7 @@ function genSong(o){
   const mkRiff=()=>{let ev;if(style==='drone')ev=genDrone(r,S);else if(style!=='funeral'&&r()<.45){const a=genRiff(r,style,S,16),b=(r()<.5?a:genRiff(r,style,S,16)).map(e=>({...e,s:e.s+16}));ev=a.concat(b)}else ev=genRiff(r,style,S,32);return{ev,alt:withAlt(r,ev,style)}};
   const RF={A:mkRiff(),B:mkRiff(),C:mkRiff()};const gv=genGallop(r,S);RF.G={ev:gv,alt:gv};song.riffs=RF;
   const prog=genProg(r,S7),prog2=genProg(r,S7);song.prog=prog;
-  let vb=vox==='wail'?root+24:vox==='scream'?root+19:vox==='demon'?(root<34?root+12:root):root+12;if((vox==='chant'||vox==='choir')&&vb<43)vb+=12;
+  let vb=vox==='wail'?root+24:vox==='scream'?root+19:vox==='demon'?root:root+12;if((vox==='chant'||vox==='choir')&&vb<43)vb+=12;
   const vp=genPhrase(r,'verse',vox,S7,vb),vp2=vary(r,vp,S7,vb),cp=genPhrase(r,'chorus',vox,S7,vb),mel=genMelody(r,song);
   /* human voices sing lines built from the riff: syllables land on the chord hits, each line repeats like a lyric, growls and the demonic voice stay near one note */
   const humanV=['growl','scream','demon','clean'].includes(vox),VL={};
@@ -627,7 +627,7 @@ function makeEngine(ctx,live){
   for(const [p,inv] of [[-.55,1],[.55,-1]]){const dl=ctx.createDelay(.02);dl.delayTime.value=.004;const sg=G(inv);E.lesD.connect(sg);sg.connect(dl.delayTime);const tr=G(.78);const tg=G(inv);E.les.connect(E.lesT);E.lesT.connect(tg);tg.connect(tr.gain);od.connect(dl);dl.connect(tr);tr.connect(pan(p,E.b.keys.i))}
   E.bellIn=G();E.bellIn.connect(E.b.keys.i);
   /* vocals */
-  E.voxIn=G();const vo=chain(E.voxIn,BQ('highpass',E.real?45:100,.7),comp(-24,6,3,.005,.15),BQ('peaking',E.real?2400:2800,1,E.real?0:2),G(2.4));vo.connect(E.b.vox.i);E.voxDl=G(0);vo.connect(E.voxDl);E.voxDl.connect(E.dlIn);
+  E.voxIn=G();E.vxSat=WS(tanhN(1.2),'2x');const vo=E.real?chain(E.voxIn,BQ('highpass',80,.7),comp(-24,6,3,.005,.15),E.vxSat,BQ('peaking',330,1,-2),BQ('peaking',1900,.9,1.5),BQ('lowpass',8000,.6),G(1.9)):chain(E.voxIn,BQ('highpass',100,.7),comp(-24,6,3,.005,.15),BQ('peaking',2800,1,2),G(2.4));vo.connect(E.b.vox.i);E.voxDl=G(0);vo.connect(E.voxDl);E.voxDl.connect(E.dlIn);
   E.atmIn=E.b.atmos.i;
   if(E.real){/* mix stage like a record: each group compressed and EQ'd, guitars and drums in one room, a mastering EQ before the master dynamics */
     const ins=(b,...nodes)=>{b.i.disconnect();chain(b.i,...nodes,b.v)};
@@ -645,7 +645,7 @@ function makeEngine(ctx,live){
   E.tomIn=G();E.tomIn.connect(E.dIn);
   const rc=ctx.createConvolver();rc.buffer=E.real?mkIR2(1.8,.3,.12,.003,12):mkIR(1.3,.28,.008);E.roomIn=G();if(E.real){E.roomIn.channelCount=1;E.roomIn.channelCountMode='explicit'}E.roomOut=G(.5);chain(E.roomIn,BQ('highpass',160,.7),rc,BQ('highshelf',5000,.7,-4),E.roomOut,E.b.drums.i);
   if(E.gtrRoom)E.gtrRoom.connect(E.roomIn);if(E.cymOut)E.cymOut.connect(E.cymJoin||E.b.drums.v);const rs=G(.9);E.snIn.connect(rs);rs.connect(E.roomIn);const rt=G(.7);E.tomIn.connect(rt);rt.connect(E.roomIn);const rk=G(.25);E.kickIn.connect(rk);rk.connect(E.roomIn);const rcy=G(.3);E.cymIn.connect(rcy);rcy.connect(E.roomIn);
-  E.setSong=(s,t)=>{E.cur=s;E.setDelay(t,60/s.bpm*.75);const ch=()=>{setAmp(E,s);const h=s.orgKind==='hammond';E.lesD.gain.value=h?.0009:0;E.lesT.gain.value=h?.22:0;E.voxDl.gain.value=s.vox==='wail'?.25:s.vox==='scream'?.12:.05;applyMix(E,true)};
+  E.setSong=(s,t)=>{E.cur=s;E.setDelay(t,60/s.bpm*.75);const ch=()=>{setAmp(E,s);const h=s.orgKind==='hammond';E.lesD.gain.value=h?.0009:0;E.lesT.gain.value=h?.22:0;E.voxDl.gain.value=s.vox==='wail'?.25:s.vox==='scream'?.12:E.real&&['growl','demon','clean'].includes(s.vox)?.11:.05;if(E.real)E.vxSat.curve=tanhN(s.vox==='clean'?1.3:s.vox==='demon'?2:2.4,.04);applyMix(E,true)};
     const wait=(t-ctx.currentTime)*1000;if(live&&wait>30)setTimeout(ch,wait);else ch()};
   applyMix(E,true);return E}
 function setAmp(E,s){if(E.real)return setAmpReal(E,s);const a=AMPS[(s||{}).amp||'tight'],k=Math.max(3,a.k*(.3+P.fuzz*1.4)),w=.25+.65*P.wall;
@@ -656,7 +656,7 @@ function applyMix(E,now){
   const s=E.cur||{rev:1};
   if(E.out&&E===LE)set(E.out.gain,P.vol);
   set(E.b.gtr.v.gain,P.gtr*1.1);set(E.b.bass.v.gain,P.bass*1.1);set(E.b.drums.v.gain,P.drums*1.1);set(E.b.keys.v.gain,P.keys*1.1);set(E.b.lead.v.gain,P.lead*1.1);set(E.b.vox.v.gain,P.vox*1.15);set(E.b.atmos.v.gain,P.atmos*1.2);
-  const rv=P.rev*2*s.rev;set(E.sd.gtr.gain,.07*rv);set(E.sd.keys.gain,.35*rv);set(E.sd.lead.gain,.25*rv);set(E.sd.vox.gain,(E.real?.14:.3)*rv);set(E.sd.atmos.gain,.45*rv);set(E.sd.drums.gain,.06*rv);
+  const rv=P.rev*2*s.rev;set(E.sd.gtr.gain,.07*rv);set(E.sd.keys.gain,.35*rv);set(E.sd.lead.gain,.25*rv);set(E.sd.vox.gain,(E.real?.3:.3)*rv);set(E.sd.atmos.gain,.45*rv);set(E.sd.drums.gain,.06*rv);
   set(E.roomOut.gain,P.room*(E.real?1.5:1.1));if(E.cur)setAmp(E,E.cur);
   const M=E.M;set(M.low.gain,P.mLow);set(M.mid.gain,P.mMid);set(M.high.gain,P.mHigh);set(M.width.gain,P.mWidth);
   const gt=-4-16*P.mGlue,gr=1.5+2.5*P.mGlue;set(M.glue.threshold,gt);set(M.glue.ratio,gr);set(M.glueMk.gain,dbg(-mkDb(gt,gr)));
@@ -748,13 +748,16 @@ function leadNote(E,e,t,d){
     if(e.pre){for(const o of os){const b=o.detune.value;o.detune.setValueAtTime(b-e.pre*100,t);o.detune.linearRampToValueAtTime(b,t+Math.min(.18,d*.4))}}
     if(e.vib)vibrato(E,os,t,d,28,5.4,.3);env.connect(E.leadIn)}
   void f}
+let HUMG=19;
+/* feedback locks to a harmonic of the string (2x, 3x, 4x, 6x, 8x the root), as real feedback does, so it never beats against the chord */
+const fbHz=(root,n)=>{const h=Math.round(Math.pow(2,n/12));return Math.abs(1200*Math.log2(h)-n*100)<25?mtof(root)*h:mtof(root+n)};
 function fxEvent(E,song,x,t,d){
   const c=E.ctx;
   switch(x.k){
-    case 'feedback':{const o=OSC(E,'sine',mtof(song.root+x.n),t,t+d);vibrato(E,[o],t,d,12,5,d*.5);const g=E.G(0),lv=.22*(x.v||1)*P.fbk*2;
+    case 'feedback':{const o=OSC(E,'sine',fbHz(song.root,x.n),t,t+d);vibrato(E,[o],t+d*.4,d*.6,5,4.5,d*.3);const g=E.G(0),lv=.22*(x.v||1)*P.fbk*2;
       g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(lv*.15,t+d*.3);g.gain.linearRampToValueAtTime(lv,t+d*.85);g.gain.linearRampToValueAtTime(0,t+d);o.connect(g);g.connect((x.side?E.ampR:E.ampL).i);if(E.real)gateOpen(x.side?E.ampR:E.ampL,t,t+d,.15);break}
     case 'hum':{const g=E.G(0),lv=.014*P.fbk*2;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(lv,t+.4);g.gain.setValueAtTime(lv,t+d-.05);g.gain.linearRampToValueAtTime(x.fade?0:lv*.5,t+d+.3);
-      const HM=(song.atm||{}).hum||{hz:60,h:[1,.5,.3,0],buzz:0};HM.h.forEach((a,i)=>{if(a<.01)return;const o=OSC(E,'sine',HM.hz*(i+1),t,t+d+.35);const og=E.G(a);o.connect(og);og.connect(g)});if(HM.buzz>.05){const o=OSC(E,'sawtooth',HM.hz*2,t,t+d+.35),og=E.G(HM.buzz*.15);o.connect(og);og.connect(g)}g.connect(E.ampL.i);g.connect(E.ampR.i);if(E.real){gateOpen(E.ampL,t,t+d,.15);gateOpen(E.ampR,t,t+d,.15)}break}
+      const HM=(song.atm||{}).hum||{hz:60,h:[1,.5,.3,0],buzz:0};HM.h.forEach((a,i)=>{if(a<.01)return;const o=OSC(E,'sine',HM.hz*(i+1),t,t+d+.35);const og=E.G(a);o.connect(og);og.connect(g)});if(HM.buzz>.05){const o=OSC(E,'sawtooth',HM.hz*2,t,t+d+.35),og=E.G(HM.buzz*.15);o.connect(og);og.connect(g)}if(E.real&&E.ampL.o){const hl=E.BQ('lowpass',1800,.7),hg=E.G(HUMG);g.connect(hl);hl.connect(hg);hg.connect(E.ampL.o);hg.connect(E.ampR.o)}else{g.connect(E.ampL.i);g.connect(E.ampR.i)}break}
     case 'rain':{const W=(song.atm||{}).rain||{hp:400,lp:9000,lvl:.35,sw:.08,sd:.3},lv=W.lvl*(.85+RND()*.3),s=c.createBufferSource();s.buffer=E.rainB;s.loop=true;s.start(t,RND()*2.5);s.stop(t+d+.8);
       const g=E.G(0);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(lv,t+.7+RND());g.gain.setValueAtTime(lv,t+d-.1);g.gain.linearRampToValueAtTime(0,t+d+.7);
       const sw=E.G(1-W.sd*.5),l=OSC(E,'sine',W.sw*(.7+RND()*.6),t,t+d+.8),lg=E.G(W.sd*.5);l.connect(lg);lg.connect(sw.gain);
@@ -945,10 +948,10 @@ function synVox(sr,o){
 const VAREA={"i":[0.69,2.46,8.99,11.89,5.97,2,0.81,0.85,2.14,5.08],"e":[0.96,1.78,3.27,3.32,2.32,1.73,1.9,3.11,6.1,10.53],"a":[0.91,0.81,0.7,0.82,1.91,5.07,8.15,8.44,6.66,5.47],"o":[1.35,0.65,0.4,0.54,1.28,3.88,7.14,6.05,3.18,1.78],"u":[9.11,4.4,2.16,1.82,2.27,3.7,5.5,4.29,1.81,0.79]};
 const VXS=[0,.12,.25,.38,.5,.62,.72,.82,.91,1];
 const VKIND={
-  clean:{n:25,Rd:1.05,jit:.006,shim:.04,asp:.035,rough:0,sub:0,ff:0,sat:0,vib:1,tension:0},
-  demon:{n:30,Rd:1.6,jit:.018,shim:.09,asp:.08,rough:.35,sub:.35,ff:.25,sat:.6,vib:0,tension:.2},
-  growl:{n:29,Rd:1.3,jit:.05,shim:.3,asp:.25,rough:1,sub:.55,ff:.9,sat:1.8,vib:0,tension:.6},
-  scream:{n:24,Rd:.75,jit:.04,shim:.25,asp:.4,rough:.8,sub:.25,ff:.8,sat:2.4,vib:0,tension:1}};
+  clean:{n:26,Rd:1.25,jit:.007,shim:.045,asp:.04,rough:0,sub:0,ff:0,sat:0,vib:1,tension:0,gR:.8,fade:.9994,map:{}},
+  demon:{n:31,Rd:1.9,jit:.02,shim:.1,asp:.09,rough:.4,sub:.4,ff:.3,sat:.7,vib:0,tension:.2,gR:.74,fade:.9993,map:{i:'e'}},
+  growl:{n:30,Rd:1.4,jit:.05,shim:.3,asp:.25,rough:1,sub:.55,ff:.9,sat:1.8,vib:0,tension:.6,gR:.7,fade:.9992,map:{i:'u',e:'o'}},
+  scream:{n:25,Rd:.8,jit:.04,shim:.25,asp:.4,rough:.8,sub:.25,ff:.8,sat:2.4,vib:0,tension:1,gR:.72,fade:.9992,map:{i:'e'}}};
 /* place of articulation as a fraction of the tract (glottis 0, lips 1), constriction area, and noise colour */
 const VPL={k:[.6,.02,2500],g:[.6,.02,2000],t:[.9,.02,4500],d:[.9,.02,4000],n:[.9,.02,0],l:[.9,.3,0],s:[.92,.12,6000],z:[.92,.12,5500],sh:[.84,.18,3000],
   p:[1,.02,1500],b:[1,.02,1200],m:[1,.02,0],f:[1,.1,3500],v:[1,.12,3000],r:[.9,.5,0],w:[1,.15,0],h:[0,0,1500]};
@@ -974,7 +977,7 @@ const VPL={k:[.6,.02,2500],g:[.6,.02,2000],t:[.9,.02,4500],d:[.9,.02,4000],n:[.9
   const vAmp=t=>{let a;if(t<vOn)a=voicedC?(nasal?.55:cons==='r'||cons==='l'||cons==='w'?.8:.35):0;else a=Math.min(1,(t-vOn)/(leg?.025:plos?.012:.04));
     a*=1-.12*Math.min(1,(t-vOn)/Math.max(.3,dur));if(t>tEnd-rel)a*=Math.max(0,(tEnd-t)/rel)**1.3;return t>=tEnd?0:a};
   /* tract shapes */
-  const cp0=VAREA[o.P0]||VAREA[o.V]||VAREA.a,cp1=VAREA[o.V]||VAREA.a,cp2=o.V2?VAREA[o.V2]:null;
+  const vm=v=>v&&K.map[v]||v,cp0=VAREA[vm(o.P0)]||VAREA[vm(o.V)]||VAREA.a,cp1=VAREA[vm(o.V)]||VAREA.a,cp2=o.V2?VAREA[vm(o.V2)]:null;
   const shape=(cp,out)=>{for(let i=0;i<nT;i++){const x=i/(nT-1);let j=0;while(j<VXS.length-2&&x>VXS[j+1])j++;const u=(x-VXS[j])/(VXS[j+1]-VXS[j]),w=.5-.5*Math.cos(Math.PI*u);out[i]=Math.exp(Math.log(cp[j])*(1-w)+Math.log(cp[j+1])*w)}return out};
   const S0=shape(cp0,new Float64Array(nT)),S1=shape(cp1,new Float64Array(nT)),S2=cp2?shape(cp2,new Float64Array(nT)):null,A=new Float64Array(nT),kf=new Float64Array(nT);
   /* growl and demon: a lowered larynx and a squeezed space just above the vocal folds, where the false folds rattle */
@@ -999,7 +1002,7 @@ const VPL={k:[.6,.02,2500],g:[.6,.02,2000],t:[.9,.02,4500],d:[.9,.02,4000],n:[.9
   let wave=lf(K.Rd),ph=1,per=1,pAmp=1,pk=0,sub=1;
   const Rt=new Float64Array(nT),Lt=new Float64Array(nT),jR=new Float64Array(nT+1),jL=new Float64Array(nT+1);
   /* high frequencies leave through the lips and soak into the throat walls, so reflections at both ends are low-passed: upper formants get the wide bandwidths of a real voice */
-  const gR=.9,lR=-.95,fade=.9995,aL=1-Math.exp(-2*Math.PI*3000/sr),aG=1-Math.exp(-2*Math.PI*4000/sr);let lpL=0,rL=0,rG=0;
+  const gR=K.gR,lR=-.95,fade=K.fade,aL=1-Math.exp(-2*Math.PI*3000/sr),aG=1-Math.exp(-2*Math.PI*4000/sr);let lpL=0,rL=0,rG=0;
   /* the nasal passage, heard on m and n: two fixed resonances fed by the voice */
   const nas=[bqCo('bp',260,3,sr),bqCo('bp',2200,4,sr)],ns=[[0,0,0,0],[0,0,0,0]];
   let rough=0,rv=0,hp1=0,hpx=0;const ffRate=.5;
@@ -1088,14 +1091,14 @@ const human=(song,amt)=>(RND()+RND()-1)*(amt||song.loose);
 function srcAt(E,buf,t,rate){const s=E.ctx.createBufferSource();s.buffer=buf;if(rate)s.playbackRate.value=rate;s.start(Math.max(0,t));return s}
 function guitarNoteR(E,song,e,t,d,vel){
   const sr=E.ctx.sampleRate,mute=e.k==='mute',swell=e.k==='swell',ivs=e.k==='single'?[0]:[0,7,12],sv=[.9,.8,.6];
-  if(!swell&&e.k==='ring'&&d>2.5&&RND()<.55){const A=RND()<.5?E.ampL:E.ampR,o=OSC(E,'sine',mtof(song.root+e.n+pick(RND,[12,19,24])),t,t+d),g=E.G(0),lv=.035*P.fbk*2;
+  if(!swell&&e.k==='ring'&&d>2.5&&RND()<.55){const A=RND()<.5?E.ampL:E.ampR,o=OSC(E,'sine',fbHz(song.root+e.n,pick(RND,[12,19,24])),t,t+d),g=E.G(0),lv=.035*P.fbk*2;
     g.gain.setValueAtTime(0,t+d*.3);g.gain.linearRampToValueAtTime(lv,t+d*.92);g.gain.linearRampToValueAtTime(0,t+d);o.connect(g);g.connect(A.i)}
   for(const [A,side] of [[E.ampL,0],[E.ampR,1]]){
-    const t0=t+human(song)+(side?song.lag*.5:0),strum=mute?.002:.005+RND()*.007,up=!mute&&e.s%2===1&&RND()<.6;
+    const t0=t+human(song)+(side?song.lag*.5:0),strum=mute?.002:.005+RND()*.007,up=!mute&&e.s%2===1&&RND()<.6,sb=(side?1:-1)*(.8+RND()*1.2),dr1=(RND()-.5)*4,dr2=(RND()-.5)*3,pk=7+10*vel;
     ivs.forEach((iv,j)=>{const m=song.root+e.n+iv,rr=Math.floor(RND()*3),buf=gtrBuf(sr,m,rr,e.k,d),k=up?ivs.length-1-j:j,ts=t0+k*strum,t1=t+d;
-      const s=srcAt(E,buf,ts),g=E.G(0),v=vel*sv[j]*(.88+RND()*.2),base=(side?1:-1)*(1.5+RND()*3);s.detune.value=base;
-      if(e.from==null&&!e.bend&&!mute){s.detune.setValueAtTime(base+7+10*v,ts);s.detune.setTargetAtTime(base,ts+.005,.04);
-        if(d>1.2){s.detune.setTargetAtTime(base+(RND()-.5)*6,ts+.4,d*.35);s.detune.setTargetAtTime(base+(RND()-.5)*5,ts+d*.6,d*.3)}}
+      const s=srcAt(E,buf,ts),g=E.G(0),v=vel*sv[j]*(.88+RND()*.2),base=sb+(RND()-.5)*.6;s.detune.value=base;
+      if(e.from==null&&!e.bend&&!mute){s.detune.setValueAtTime(base+pk,ts);s.detune.setTargetAtTime(base,ts+.005,.04);
+        if(d>1.2){s.detune.setTargetAtTime(base+dr1,ts+.4,d*.35);s.detune.setTargetAtTime(base+dr2,ts+d*.6,d*.3)}}
       if(e.from!=null){s.detune.setValueAtTime(s.detune.value+(e.from-e.n)*100,ts);s.detune.linearRampToValueAtTime((side?3:-3),ts+Math.min(.12,d*.4))}
       if(e.bend){s.detune.setValueAtTime(-e.bend*100,ts);s.detune.linearRampToValueAtTime(0,ts+Math.min(.22,d*.5))}
       g.gain.setValueAtTime(0,ts);if(swell)g.gain.linearRampToValueAtTime(v,ts+d*.6);else g.gain.linearRampToValueAtTime(v,ts+.002);
