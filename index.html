@@ -584,7 +584,7 @@ function genSong(o){
   return song}
 function genAtm(r){const R=Rr(r);
   return{wind:{f:R(220,900),q:R(.8,3.5),r1:R(.03,.18),d1:R(.25,.7),r2:R(.11,.4),gr:R(.05,.25),gd:R(.25,.75),lvl:R(.45,.85),spread:R(.3,.9),ratio:R(1.3,2.4),whistle:r()<.4?R(1.8,3.2):0,fin:R(.6,2.5)},
-    rain:{hp:R(250,900),lp:R(3500,9500),lvl:R(.22,.45),sw:R(.04,.15),sd:R(.15,.45)},
+    rain:{hp:R(180,480),lp:R(5500,9000),lvl:R(.22,.42),kind:pick(r,['roof','leaves','water','roof']),dens:R(300,900)},
     thunder:{f0:R(1000,2400),f1:R(80,200),sweep:R(2.2,5),dec:R(.9,2.2),after:r()<.6},
     bell:{shift:pick(r,[0,0,-5,-12,7]),det:Array.from({length:9},()=>R(.985,1.015)),dec:R(.7,1.4),bright:R(.6,1.3)},
     hum:{hz:r()<.5?50:60,h:[1,R(.2,.7),R(.1,.5),R(0,.25)],buzz:R(0,.4)}}}
@@ -602,6 +602,28 @@ function tanhN(k,b){b=b||0;const key=k.toFixed(1)+'|'+b;if(CC[key])return CC[key
 function driveCurve(dv){const key='d'+Math.round(dv*50);if(CC[key])return CC[key];const a=.15+dv*1.3,n=4096,c=new Float32Array(n);for(let i=0;i<n;i++){const s=(i/(n-1)*2-1)*2;c[i]=Math.tanh(a*s)/a}return CC[key]=c}
 function clipCurve(ceilDb){const key='c'+Math.round(ceilDb*20);if(CC[key])return CC[key];const c0=dbg(ceilDb),kn=c0*.8,n=4096,c=new Float32Array(n);
   for(let i=0;i<n;i++){const s=(i/(n-1)*2-1)*2,a=Math.abs(s);c[i]=Math.sign(s)*(a<kn?a:kn+(c0-kn)*Math.tanh((a-kn)/(c0-kn)))}return CC[key]=c}
+/* rain: a pink-noise wash for the rain falling everywhere, thousands of tiny impacts with many small drops and few big ones,
+   and on water the rising "bloop" of the air bubble each drop traps (Minnaert resonance). Seeded, so each song has its own rain. */
+function synRain(sr,o){const r=rngFrom(o.seed>>>0),n=Math.floor(o.len*sr),y=new Float32Array(n),d=new Float32Array(n),K=o.kind||'roof';
+  /* wash: pink noise, intensity wandering slowly by a dB or two */
+  let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0,lv=1,tg=1;
+  for(let i=0;i<n;i++){if(i%4096===0)tg=Math.pow(10,(r()-.5)*.15);lv+=(tg-lv)*.00005;const w=r()*2-1;
+    b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.153852;b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;
+    y[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*.11*lv;b6=w*.115926}
+  bqRun(y,bqCo('hp',o.hp||300,.7,sr));bqRun(y,bqCo('lp',o.lp||7000,.6,sr));
+  /* drops */
+  const dens=o.dens||500,cnt=Math.floor(dens*o.len),bub=K==='water'?.55:K==='roof'?.08:.15;
+  for(let k=0;k<cnt;k++){const p=Math.floor(r()*n),a=Math.pow(r(),3.2)*(K==='leaves'?.35:.6);
+    if(r()<bub){/* bubble: a short sine that rises in pitch as it rings */
+      const f0=(K==='water'?700:1500)+r()*(K==='water'?2600:3000),tau=.003+.012*r(),L=Math.floor(tau*5*sr),xi=.4+r()*1.2;let ph=0;
+      for(let j=0;j<L&&p+j<n;j++){const t=j/sr;ph+=2*Math.PI*f0*(1+xi*t/tau*.12)/sr;d[p+j]+=a*.55*Math.sin(ph)*Math.exp(-t/tau)*Math.min(1,j/(sr*.0004))}}
+    else{/* impact: a tiny noise tick */const L=Math.floor(sr*(.0002+.0011*r())),tau=L/3;for(let j=0;j<L*3&&p+j<n;j++)d[p+j]+=a*(r()*2-1)*Math.exp(-j/tau)}}
+  bqRun(d,bqCo('hp',K==='leaves'?1500:900,.7,sr));bqRun(d,bqCo('lp',K==='leaves'?6000:K==='roof'?9000:7000,.7,sr));
+  const dm=o.dmix||.8;for(let i=0;i<n;i++)y[i]+=d[i]*dm;
+  /* a seamless loop */
+  const f=Math.floor(sr*.25);for(let i=0;i<f;i++){const w=i/f;y[i]=y[i]*Math.sqrt(w)+y[n-f+i]*Math.sqrt(1-w)}const out=y.subarray(0,n-f),z=new Float32Array(out);
+  let s=0;for(const v of z)s+=v*v;const g=.12/Math.sqrt(s/z.length);for(let i=0;i<z.length;i++)z[i]*=g;return z}
+let RAING=.73;const rnSpec=(sr,song,side)=>{const W=(song.atm||{}).rain||{},o={seed:((song.id%100003)*7+side*13)>>>0,kind:W.kind||'roof',len:9,dens:Math.round(W.dens||500),hp:Math.round(W.hp||300),lp:Math.round(W.lp||7000)};return['rn|'+sr+'|'+[o.seed,o.kind,o.dens,o.hp,o.lp].join(','),'rain',[sr,o]]};
 function rainBuf(ctx){const RNDb=rngFrom(77),sr=ctx.sampleRate,n=sr*3,b=ctx.createBuffer(2,n,sr);
   for(let c=0;c<2;c++){const x=b.getChannelData(c);let lp=0;for(let i=0;i<n;i++){lp+=(RNDb()*2-1-lp)*.3;x[i]=lp*.1}
     const drops=3*380;for(let k=0;k<drops;k++){const p=Math.floor(RNDb()*n),a=Math.pow(RNDb(),2)*.55,dec=sr*(.0006+RNDb()*.0025),fr=.4+RNDb()*.9;
@@ -795,10 +817,10 @@ function fxEvent(E,song,x,t,d){
       g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(lv*.15,t+d*.3);g.gain.linearRampToValueAtTime(lv,t+d*.85);g.gain.linearRampToValueAtTime(0,t+d);o.connect(g);g.connect((x.side?E.ampR:E.ampL).i);if(E.real)gateOpen(x.side?E.ampR:E.ampL,t,t+d,.15);break}
     case 'hum':{const g=E.G(0),lv=.014*P.fbk*2;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(lv,t+.4);g.gain.setValueAtTime(lv,t+d-.05);g.gain.linearRampToValueAtTime(x.fade?0:lv*.5,t+d+.3);
       const HM=(song.atm||{}).hum||{hz:60,h:[1,.5,.3,0],buzz:0};HM.h.forEach((a,i)=>{if(a<.01)return;const o=OSC(E,'sine',HM.hz*(i+1),t,t+d+.35);const og=E.G(a);o.connect(og);og.connect(g)});if(HM.buzz>.05){const o=OSC(E,'sawtooth',HM.hz*2,t,t+d+.35),og=E.G(HM.buzz*.15);o.connect(og);og.connect(g)}if(E.real&&E.ampL.o){const hl=E.BQ('lowpass',1800,.7),hg=E.G(HUMG);g.connect(hl);hl.connect(hg);hg.connect(E.ampL.o);hg.connect(E.ampR.o)}else{g.connect(E.ampL.i);g.connect(E.ampR.i)}break}
-    case 'rain':{const W=(song.atm||{}).rain||{hp:400,lp:9000,lvl:.35,sw:.08,sd:.3},lv=W.lvl*(.85+RND()*.3),s=c.createBufferSource();s.buffer=E.rainB;s.loop=true;s.start(t,RND()*2.5);s.stop(t+d+.8);
-      const g=E.G(0);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(lv,t+.7+RND());g.gain.setValueAtTime(lv,t+d-.1);g.gain.linearRampToValueAtTime(0,t+d+.7);
-      const sw=E.G(1-W.sd*.5),l=OSC(E,'sine',W.sw*(.7+RND()*.6),t,t+d+.8),lg=E.G(W.sd*.5);l.connect(lg);lg.connect(sw.gain);
-      const h=E.BQ('highpass',W.hp,.7),lp=E.BQ('lowpass',W.lp,.7);s.connect(h);h.connect(lp);lp.connect(sw);sw.connect(g);g.connect(E.atmIn);break}
+    case 'rain':{/* two independent stretches of rain, left and right, each long enough that nothing is heard to repeat */
+      const W=(song.atm||{}).rain||{lvl:.32},lv=W.lvl*(.85+RND()*.3)*RAING,sr=c.sampleRate,g=E.G(0);
+      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(lv,t+.7+RND());g.gain.setValueAtTime(lv,t+d-.1);g.gain.linearRampToValueAtTime(0,t+d+.7);g.connect(E.atmIn);
+      for(const side of [0,1]){const s=c.createBufferSource();s.buffer=getB(rnSpec(sr,song,side));s.loop=true;s.start(t,RND()*8);s.stop(t+d+.8);s.connect(E.pan(side?.6:-.6,g))}break}
     case 'wind':{const W=(song.atm||{}).wind||{f:500,q:2.2,r1:.09,d1:.55,r2:.2,gr:.1,gd:.4,lvl:.7,spread:.5,ratio:1.6,whistle:0,fin:.8},end=t+d+.8,fin=W.fin*(.7+RND()*.6);
       const band=(fc,q,lv,p)=>{const s=c.createBufferSource();s.buffer=E.noise;s.loop=true;s.start(t,RND()*1.9);s.stop(end);const bp=E.BQ('bandpass',fc,q);
         const l1=OSC(E,'sine',W.r1*(.7+RND()*.6),t,end),g1=E.G(fc*W.d1),l2=OSC(E,'triangle',W.r2*(.7+RND()*.6),t,end),g2=E.G(fc*W.d1*.4);l1.connect(g1);g1.connect(bp.frequency);l2.connect(g2);g2.connect(bp.frequency);
@@ -821,8 +843,8 @@ function cachePut(key,b){if(BUFS.has(key))return BUFS.get(key);BUFS.set(key,b);b
   while(bufBytes>80e6&&BUFS.size>1){const [k,v]=BUFS.entries().next().value;BUFS.delete(k);bufBytes-=v.length*4*v.numberOfChannels}return b}
 /* the heavy string and drum maths runs in a worker, so the scheduler never waits on it */
 let WK,wid=0;const WQ=new Map(),PEND=new Map();
-function wk(){if(WK!==undefined)return WK;try{const src=[rngFrom,bqCo,bqRun,apPd,ksString,resBank,pulse,synDrum,synCym,synGrowl,synGlot,synVox,synSamp,synBassS,synDrumS].map(f=>f.toString()).join('\n')+
-    '\nvar SAMP=null,BSG=1,DSG={};const F={ks:ksString,drum:synDrum,cym:synCym,growl:synGrowl,glot:synGlot,vox:synVox,samp:synSamp,bsamp:synBassS,dsamp:synDrumS};onmessage=e=>{const d=e.data;if(d.init){SAMP=d.init;if(d.bsg)BSG=d.bsg;if(d.dsg)DSG=d.dsg;return}try{const y=F[d.fn](...d.args);postMessage({id:d.id,y},[y.buffer])}catch(err){postMessage({id:d.id,y:null})}}';
+function wk(){if(WK!==undefined)return WK;try{const src=[rngFrom,bqCo,bqRun,apPd,ksString,resBank,pulse,synDrum,synCym,synGrowl,synGlot,synVox,synSamp,synBassS,synDrumS,synRain].map(f=>f.toString()).join('\n')+
+    '\nvar SAMP=null,BSG=1,DSG={};const F={ks:ksString,drum:synDrum,cym:synCym,growl:synGrowl,glot:synGlot,vox:synVox,samp:synSamp,bsamp:synBassS,dsamp:synDrumS,rain:synRain};onmessage=e=>{const d=e.data;if(d.init){SAMP=d.init;if(d.bsg)BSG=d.bsg;if(d.dsg)DSG=d.dsg;return}try{const y=F[d.fn](...d.args);postMessage({id:d.id,y},[y.buffer])}catch(err){postMessage({id:d.id,y:null})}}';
   WK=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));if(SAMP)WK.postMessage({init:SAMP,bsg:BSG,dsg:DSG});WK.onmessage=e=>{const c=WQ.get(e.data.id);WQ.delete(e.data.id);if(c)c(e.data.y)};WK.onerror=()=>{WK=null;for(const c of WQ.values())c(null);WQ.clear()}}catch(e){WK=null}return WK}
 function want(sp){const key=sp[0];if(BUFS.has(key))return Promise.resolve();if(PEND.has(key))return PEND.get(key);const w=wk();if(!w)return Promise.resolve();
   const id=++wid,p=new Promise(res=>{WQ.set(id,y=>{if(y&&!BUFS.has(key))cachePut(key,mkBuf(sp[2][0],y));PEND.delete(key);res()})});w.postMessage({id,fn:sp[1],args:sp[2]});PEND.set(key,p);return p}
@@ -863,7 +885,7 @@ const gSpec=(sr,m,rr,kind,d)=>{const mute=kind==='mute',L=mute?.6:lenB(d);return
 const bSpec=(sr,m,rr,mute,d)=>{const L=mute?.6:lenB(d);return['b3|'+sr+'|'+m+'|'+rr+'|'+(mute?1:0)+'|'+L,'ks',[sr,mtof(m),L,{seed:m*17+rr*5,t60:9,S:.3,lo:mute?.35:8,hi:mute?.05:.6,fh:1000,vel:75,bright:.9,pick:.13+rr*.035,pickup:.2,lp:mute?1500:4500,disp:-.35,ds:3,buzz:mute?0:.1+rr*.05,scrape:1300+rr*300,sa:mute?.15:.28}]]};
 const lSpec=(sr,m,d)=>{const L=lenB(d);return['l|'+sr+'|'+m+'|'+L,'ks',[sr,mtof(m),L,{seed:m*13,t60:5,S:.32,bright:.7,pick:.18,pickup:.1,disp:-.15,ds:1}]]};
 const cSpec=(sr,m)=>['c|'+sr+'|'+m,'ks',[sr,mtof(m),6,{seed:m*11,t60:3.2,S:.22,bright:.6,pick:.22,pickup:.28,lp:5000,disp:-.2,ds:1}]];
-const WFN={ks:(...a)=>ksString(...a),drum:(...a)=>synDrum(...a),cym:(...a)=>synCym(...a),growl:(...a)=>synGrowl(...a),glot:(...a)=>synGlot(...a),vox:(...a)=>synVox(...a),samp:(...a)=>synSamp(...a),bsamp:(...a)=>synBassS(...a),dsamp:(...a)=>synDrumS(...a)};
+const WFN={ks:(...a)=>ksString(...a),drum:(...a)=>synDrum(...a),cym:(...a)=>synCym(...a),growl:(...a)=>synGrowl(...a),glot:(...a)=>synGlot(...a),vox:(...a)=>synVox(...a),samp:(...a)=>synSamp(...a),bsamp:(...a)=>synBassS(...a),dsamp:(...a)=>synDrumS(...a),rain:(...a)=>synRain(...a)};
 const getB=sp=>cacheGet(sp[0],()=>mkBuf(sp[2][0],WFN[sp[1]](...sp[2])));
 const bsSpec=(sr,m,rr,mute,d)=>{const L=mute?.6:lenB(d);return['bs|'+sr+'|'+m+'|'+rr+'|'+(mute?1:0)+'|'+L,'bsamp',[sr,{m,rr,mute:!!mute,len:L}]]},bSpecX=(...a)=>P.bassEng==='samp'&&VS.ready?bsSpec(...a):bSpec(...a);
 const gtrBuf=(...a)=>getB(gSpec(...a)),bassBuf=(...a)=>getB(bSpecX(...a)),leadBuf=(...a)=>getB(lSpec(...a)),cleanBuf=(...a)=>getB(cSpec(...a));
@@ -1287,6 +1309,7 @@ function prewarm(song,sr,from,to){const sp=from===0?deepList(kitSpecs(sr,song)):
     for(const e of B.bass){let n=song.root-12+e.n;while(n<26)n+=12;sp.push(bSpecX(sr,n,0,e.k==='mute',e.len*st),bSpecX(sr,n,1,e.k==='mute',e.len*st))}
     for(const e of B.lead){sp.push(lSpec(sr,e.n,e.l*st));if(e.h!=null)sp.push(lSpec(sr,e.h,e.l*st))}
     for(const k of B.keys)if(k.kind==='clean')sp.push(cSpec(sr,k.n))
+    for(const x of B.fx)if(x.k==='rain')sp.push(rnSpec(sr,song,0),rnSpec(sr,song,1));
     for(const x of B.fx)if(x.k==='swell')for(const iv of [0,7,12])for(const rr of [0,1,2])sp.push(gSpec(sr,song.root+x.n+iv,rr,'swell',(x.l||16)*st))}
   if(P.engine!=='retro'&&['growl','scream','demon','clean'].includes(song.vox))for(let i=from;i<Math.min(to,song.bars.length);i++)for(const x of voxPlan(song,i,sr))sp.push(x.sp);
   const seen=new Set();return Promise.all(sp.filter(x=>!seen.has(x[0])&&seen.add(x[0])).map(want))}
