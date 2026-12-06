@@ -402,10 +402,13 @@ function rArp(r,S,S7){const ch=rProg(r,S,true),ev=[];const pat=pick(r,[[0,7,12,1
 function rTrem(r,S,S7){const ch=rProg(r,S,true),ev=[];let s=0,deg=pick(r,[7,9,11]);
   while(s<32){const L=pick(r,[4,4,8]);for(let j=0;j<L&&s<32;j++,s++)ev.push({s,len:1,n:sc(S7,deg),k:'single'});deg=clamp(deg+pick(r,[-1,-1,1,2,-2]),5,14)}
   return{ev,bass:ch.map(e=>({...e}))}}
+/* driving riffs: palm-muted eighths or sixteenths with chord accents, the way the faster doom songs move */
+function rDrive(r,S){const grid=pick(r,[1,2,2]),acc=pick(r,[[0,6,12],[0,3,8,11],[0,4,10],[0,8],[0,6,10,14]]),ns=[0,pick(r,[3,5,7,10]),pick(r,[0,5,8,10])].map(n=>n?fitN(S,n):0),ev=[];
+  for(let s=0;s<32;s+=grid){const h=s%16,half=Math.floor(s/16),n=ns[(half+(h>=8?1:0))%ns.length];if(acc.includes(h)){const L=Math.min(32-s,grid*2);ev.push({s,len:L,n,k:'pc'});s+=L-grid}else ev.push({s,len:grid,n:0,k:'mute'})}return ev}
 function mkRiffT(r,style,S,S7,used,prefer){
   let w=(prefer||RTYPES[style]||RTYPES.trad).map(([t,x])=>[t,used.has(t)?x*.25:x]);const t=pickW(r,w);used.add(t);let o;
   if(t==='prog')o={ev:rProg(r,S,false)};else if(t==='slowprog')o={ev:rProg(r,S,true)};else if(t==='stab')o={ev:rStab(r,S)};else if(t==='groove')o={ev:rGroove(r,S)};
-  else if(t==='chrom')o={ev:rChrom(r)};else if(t==='melodic')o=rMelodic(r,S,S7);else if(t==='arp')o=rArp(r,S,S7);else if(t==='trem')o=rTrem(r,S,S7);else o={ev:rPedal(r,style,S)};
+  else if(t==='chrom')o={ev:rChrom(r)};else if(t==='drive')o={ev:rDrive(r,S)};else if(t==='melodic')o=rMelodic(r,S,S7);else if(t==='arp')o=rArp(r,S,S7);else if(t==='trem')o=rTrem(r,S,S7);else o={ev:rPedal(r,style,S)};
   o.type=t;o.alt=o.bass||t==='stab'?o.ev:withAlt(r,o.ev,style);return o}
 const riffNames=(song,R0)=>{const seen=[];for(const e of R0.ev){if(e.k==='mute')continue;const nm=NN[(song.root+e.n)%12];if(seen[seen.length-1]!==nm)seen.push(nm);if(seen.length>=5)break}return seen.join('–')};
 
@@ -436,12 +439,12 @@ function genPhrase(r,kind,vox,S7,base){
   while(s<30){let l=pickW(r,durs);if(s+l>32)l=32-s;deg=clamp(deg+pickW(r,[[0,2],[1,2],[-1,2],[2,.7],[-2,.7]]),-2,7);out.push({s,l,n:base+sc(S7,deg),v:pick(r,vw)});s+=l;if(r()<(short||human?.1:.18))s+=pick(r,[1,2])}
   if(out.length)out[out.length-1].n=base+sc(S7,pick(r,[0,4,7]));return out}
 const VWD={growl:'ouao',scream:'aeo',demon:'aoeu',clean:'aoe'},CONSV={growl:['','r','h','g','v','b','r','h','d'],scream:['k','h','r','t',''],demon:['h','m','n','s','sh','r','v','z','d','k','g'],clean:['s','t','d','l','m','n','h','w','b']};
-function vocLines(r,R0,kind,root,base,chorus){
-  const ev=R0.ev.filter(e=>e.k!=='mute'&&e.s<30);let on=[...new Set(ev.filter(e=>e.len>=2||e.s%4===0).map(e=>e.s))].sort((a,b)=>a-b);
-  if(on.length<2)on=[0,16];const cap=chorus?4:kind==='demon'||kind==='clean'?8:6;
+function vocLines(r,R0,kind,root,base,chorus,vo){vo=vo||{den:1,move:0,grid:0};
+  const ev=R0.ev.filter(e=>e.k!=='mute'&&e.s<30);let on=vo.grid?[0,4,8,12,16,20,24,28].filter(x=>x%vo.grid===0):[...new Set(ev.filter(e=>e.len>=2||e.s%4===0).map(e=>e.s))].sort((a,b)=>a-b);
+  if(on.length<2)on=[0,16];const cap=Math.max(2,Math.round((chorus?4:kind==='demon'||kind==='clean'?8:6)*vo.den));
   while(on.length>cap){const k=on.findIndex((x,i)=>i>0&&x%4!==0);on.splice(k>0?k:on.length-1,1)}
   const out=[];for(let L=0;L<2;L++){const vs=VWD[kind];out.push(on.map((x,i)=>{const nx=on[i+1],l=nx==null?Math.min(32,x+16)-x:nx-x,e=ev.find(q=>q.s===x)||{n:0};
-      let n=kind==='clean'?root+12+e.n:kind==='demon'?base+(i===on.length-1&&L===1?-1:0):base;if(kind==='clean')while(n>root+26)n-=12;
+      let n=kind==='clean'?root+12+e.n+(vo.reg||0):kind==='demon'?base+(i===on.length-1&&L===1?-1:0)+(vo.move?Math.round(e.n*vo.move)%7:0):base+(vo.move&&kind!=='scream'?Math.round(e.n*vo.move)%5:0);if(kind==='clean')while(n>root+26+(vo.reg||0))n-=12;
       return{s:x,l:Math.max(2,l),n,v:pick(r,vs),v2:l>=8&&r()<.5?pick(r,vs):null,c:i>0&&r()<.45?'':pick(r,CONSV[kind]),leg:i>0}}))}
   return out}
 function vary(r,ph,S7,base){const o=ph.map(x=>({...x}));for(let j=Math.max(0,o.length-2);j<o.length;j++)o[j].n=base+sc(S7,pick(r,[0,2,4,5]));return o}
@@ -460,9 +463,9 @@ function genSoloBar(r,song,last){
   return out.filter(e=>e.s<16)}
 
 /* ---- drums ---- */
-function genKit(r,style){const R=Rr(r),slow=style==='funeral'||style==='drone';
-  return{kf0:R(95,150),kf1:R(40,52),kdec:R(.28,.5)*(slow?1.4:1),kclick:R(.15,.5),sf:R(155,215),sdec:R(.16,.32),snoise:R(1600,3200),sroom:R(.6,1.1),
-    toms:[R(150,190),R(108,130),R(72,92)],ride:R(330,460),cdec:R(.8,1.4)*(slow?1.3:1),hat:R(7000,9500)}}
+function genKit(r,style){const R=Rr(r),slow=style==='funeral'||style==='drone',tt=R(.8,1.25);
+  return{kf0:R(90,160),kf1:R(38,60),kdec:R(.2,.6)*(slow?1.4:1),kclick:R(.08,.6),sf:R(140,240),sdec:R(.12,.4),snoise:R(1400,3600),sroom:R(.5,1.3),
+    toms:[R(150,190)*tt,R(108,130)*tt,R(72,92)*tt],ride:R(330,460),cdec:R(.8,1.4)*(slow?1.3:1),hat:R(7000,9500)}}
 /* each section of a song gets its own groove: half-time, backbeat, sparse funeral hits, tribal floor toms, a shuffle, double-time, or pounding quarters */
 const GVW={trad:{riff:[['follow',2],['half',2],['back',1],['shuffle',.7]],verse:[['half',2],['back',1.5],['shuffle',1],['follow',1]],chorus:[['back',2],['pound',1.2],['half',1]],lead:[['back',2],['half',1],['double',.7]]},
   funeral:{riff:[['sparse',3],['half',2],['tribal',.7]],verse:[['sparse',3],['half',2]],chorus:[['half',2],['pound',.8]],lead:[['sparse',2],['half',1]]},
@@ -542,7 +545,14 @@ function genSong(o){
   const r=rngFrom(o.seed),R=Rr(r),style=o.style,ST=STY[style];
   const tune=o.tune!=='auto'&&TUNE[o.tune]?o.tune:pickW(r,ST.tune),root=TUNE[tune].r;
   const modeId=pickW(r,ST.modes),S=MODES[modeId].s,S7=S.length===7?S:MODES.aeolian.s;
-  const bpm=o.bpm||Math.round(R(ST.bpm[0],ST.bpm[1]));
+  /* every song gets its own character: a pace (crawling, mid or driving), its own amp voicing and mix, its own room and vocal phrasing */
+  const PACE={trad:{crawl:[56,66],mid:[66,80],drive:[84,104]},stoner:{crawl:[58,68],mid:[68,84],drive:[88,112]},sludge:{crawl:[58,70],mid:[72,92],drive:[96,128]},epic:{crawl:[58,68],mid:[70,86],drive:[90,108]},
+    deathdoom:{crawl:[48,60],mid:[60,76],drive:[80,100]},funeral:{crawl:[32,40],mid:[40,48],drive:[48,58]},drone:{crawl:[28,34],mid:[34,42],drive:[42,50]}}[style];
+  const pace=pickW(r,style==='funeral'||style==='drone'?[['crawl',1.5],['mid',1.5],['drive',.7]]:[['crawl',1],['mid',1.4],['drive',1.1]]);
+  const bpm=o.bpm||Math.round(R(PACE[pace][0],PACE[pace][1]));
+  const db=x=>Math.pow(10,x/20),ch={pace,g:R(.55,1.5),mid:R(-1,1),midF:R(380,950),tsF:R(600,1150),tsK:R(.2,1.6),bright:R(-1,1),width:R(.35,1),rev:R(.55,1.7),room:R(.55,1.6),bassG:R(.5,1.7),
+    mix:{gtr:db(R(-2.5,2.5)),bass:db(R(-2.5,2.5)),drums:db(R(-2.5,2.5)),vox:db(R(-2,1.5)),keys:db(R(-2,2))},
+    vo:{den:pick(r,[.5,.75,1,1,1.25]),move:pick(r,[0,0,.5,1]),grid:pick(r,[0,0,0,4,8]),reg:pick(r,[0,0,-5,5,-2])}};
   let vox=null;
   const VW={trad:[['demon',3],['clean',1.5],['growl',1]],funeral:[['growl',3],['demon',2]],sludge:[['scream',2],['growl',2],['demon',1]],stoner:[['demon',2],['clean',2]],drone:[['demon',1]],deathdoom:[['growl',4],['demon',1]],epic:[['clean',2],['demon',1.5],['growl',.5]]};
   if(o.vox==='auto')vox=style==='drone'?(r()<.6?'demon':null):pickW(r,VW[style]);
@@ -550,24 +560,26 @@ function genSong(o){
   else if(o.vox==='synth')vox=pickW(r,style==='funeral'||style==='drone'?[['chant',2],['choir',1]]:style==='epic'?[['choir',1],['wail',1]]:[['wail',2],['chant',1],['choir',.7]]);
   else if(o.vox==='clean')vox='clean';
   const organ=o.organ==='on'||(o.organ==='auto'&&r()<ST.organ);
-  const song={id:o.seed,style,styleName:ST.n,tune,root,mode:modeId,S,S7,bpm,amp:pickW(r,ST.amp),vox,organ,orgKind:style==='funeral'?'church':pick(r,['hammond','hammond','church']),
+  const song={id:o.seed,style,styleName:ST.n,tune,root,mode:modeId,S,S7,bpm,ch,amp:pickW(r,['tight','fuzz','crunch'].map(a=>[a,((ST.amp.find(x=>x[0]===a)||[a,0])[1])+.6])),vox,organ,orgKind:style==='funeral'?'church':pick(r,['hammond','hammond','church']),
     swing:R(ST.swing[0],ST.swing[1]),det:R(5,11),lag:R(.006,.016),rev:{trad:.8,funeral:1.4,sludge:.5,stoner:.9,drone:1.5,deathdoom:1.1,epic:1.1}[style],
-    kit:genKit(r,style),cymR:pickW(r,ST.cymR),cymV:pickW(r,ST.cymV),cymC:r()<.5?'crash4':'crash',snare:pickW(r,ST.snare),fsn:r()<.5,chug:r()<(style==='sludge'?.7:.35),
+    kit:genKit(r,style),cymR:pickW(r,ST.cymR),cymV:pickW(r,ST.cymV),cymC:r()<.5?'crash4':'crash',snare:pickW(r,ST.snare),fsn:r()<.5,chug:pace==='drive'?r()<.6:r()<(style==='sludge'?.7:.35),
     loose:{sludge:.011,stoner:.009,funeral:.006,drone:.005}[style]||.007,harm:r()<ST.harm,opener:pickW(r,OPEN[style]),bars:[],secs:[]};
   song.name=genName(r,style);
   song.introAtm=pickW(r,{funeral:[['wind',3],['rain',1],['hum',1],['none',1]],drone:[['hum',3],['wind',2],['none',1]],sludge:[['hum',3],['none',2],['rain',1]]}[style]||[['none',2],['hum',2],['wind',1.5],['rain',1.2]]);
   song.introEnd=pickW(r,[['hit',2.5],['fill',2],['squeal',1.2],['count',1],['stop',1]]);song.introHat=r()<.5;song.fbN=pick(r,[19,24,31,36]);
   song.introStage=pick(r,[[1,2],[2,3],[1,3],[2,2],[1,1]]);song.tomPat=pick(r,[[0,3,6,8,11,14],[0,4,8,12],[0,6,8,14],[0,2,4,8,10,12],[0,3,8,11]]);
   song.hitN=pick(r,[[0],[0,-2],[0,3],[0,5],[0,1],[0,0,-2,-4]]);song.hitL=pick(r,[4,8,8,16]);
-  const used=new Set(),mkRiff=prefer=>{if(style==='drone'){const ev=genDrone(r,S);return{ev,alt:withAlt(r,ev,style),type:'drone'}}return mkRiffT(r,style,S,S7,used,prefer)};
-  const RF={A:mkRiff(),B:mkRiff(),C:mkRiff(),D:mkRiff(style==='drone'||style==='funeral'||style==='deathdoom'?null:[['groove',2],['stab',2],['pedal',2],['chrom',1.5],['prog',1.5]])};
+  const baseW=RTYPES[style]||RTYPES.trad,paceW=pace==='drive'&&style!=='funeral'?baseW.map(([t,w])=>[t,t==='slowprog'||t==='arp'?w*.4:w]).concat([['drive',2.5]]):pace==='crawl'?baseW.map(([t,w])=>[t,['slowprog','pedal','melodic','arp'].includes(t)?w*1.6:t==='groove'||t==='stab'?w*.5:w]):baseW;
+  const used=new Set(),mkRiff=prefer=>{prefer=prefer||(style==='drone'?null:paceW);if(style==='drone'){const ev=genDrone(r,S);return{ev,alt:withAlt(r,ev,style),type:'drone'}}return mkRiffT(r,style,S,S7,used,prefer)};
+  const upOct=R0=>{if(R0.type!=='drone'&&!R0.bass&&r()<.22){const f=e=>({...e,n:e.n+12});R0.bass=R0.ev.map(e=>({...e}));R0.ev=R0.ev.map(f);R0.alt=R0.alt.map(f)}return R0};
+  const RF={A:mkRiff(),B:upOct(mkRiff()),C:upOct(mkRiff()),D:mkRiff(style==='drone'||style==='funeral'||style==='deathdoom'?null:[['groove',2],['stab',2],['pedal',2],['chrom',1.5],['prog',1.5]])};
   song.gv=pickGrooves(r,style);song.surgeK=R(1.28,1.5);song.outroKind=pickW(r,style==='funeral'||style==='drone'?[['ring',3],['feedback',2]]:[['ring',2],['slowdown',1.5],['stop',1],['feedback',1]]);const gv=genGallop(r,S);RF.G={ev:gv,alt:gv};song.riffs=RF;
   const prog=genProg(r,S7),prog2=genProg(r,S7);song.prog=prog;
   let vb=vox==='wail'?root+24:vox==='scream'?root+19:vox==='demon'?root:root+12;if((vox==='chant'||vox==='choir')&&vb<43)vb+=12;
   const vp=genPhrase(r,'verse',vox,S7,vb),vp2=vary(r,vp,S7,vb),cp=genPhrase(r,'chorus',vox,S7,vb),mel=genMelody(r,song);
   /* human voices sing lines built from the riff: syllables land on the chord hits, each line repeats like a lyric, growls and the demonic voice stay near one note */
   const humanV=['growl','scream','demon','clean'].includes(vox),VL={};
-  if(humanV)for(const k of ['A','B','C','D'])VL[k]=vocLines(r,RF[k],vox,root,vb,k==='B');
+  if(humanV)for(const k of ['A','B','C','D'])VL[k]=vocLines(r,RF[k],vox,root,vb,k==='B',song.ch.vo);
   let cb=root+12;while(cb<47)cb+=12;
   const arpPat=pick(r,[[0,1,2,3,4,3,2,1],[0,2,1,3,2,4,3,5],[0,1,2,1,3,2,4,2],[0,2,4,5,4,2,1,2],[0,1,2,3,5,3,2,1]]),arpRate=pick(r,[2,2,3]);
   const arpBar=(deg,v)=>{const c=chordOf(S7,deg,cb),tn=[c[0],c[1],c[2],c[0]+12,c[1]+12,c[2]+12],out=[{kind:'clean',s:0,l:16,n:c[0]-12,v:v*.9}];let k=0;
@@ -806,9 +818,10 @@ function applyMix(E,now){
   const set=(p,v)=>{if(now)p.value=v;else p.setTargetAtTime(v,E.ctx.currentTime,.05)};
   const s=E.cur||{rev:1};
   if(E.out&&E===LE)set(E.out.gain,P.vol);
-  set(E.b.gtr.v.gain,P.gtr*1.1);set(E.b.bass.v.gain,P.bass*1.1);set(E.b.drums.v.gain,P.drums*1.1);set(E.b.keys.v.gain,P.keys*1.1);set(E.b.lead.v.gain,P.lead*1.1);set(E.b.vox.v.gain,P.vox*1.15);set(E.b.atmos.v.gain,P.atmos*1.2);
-  const rv=P.rev*2*s.rev;set(E.sd.gtr.gain,.07*rv);set(E.sd.keys.gain,.35*rv);set(E.sd.lead.gain,.25*rv);set(E.sd.vox.gain,(E.real?.2:.3)*rv);set(E.sd.atmos.gain,.45*rv);set(E.sd.drums.gain,.06*rv);
-  set(E.roomOut.gain,P.room*(E.real?1.5:1.1));if(E.cur)setAmp(E,E.cur);
+  const mx=(s.ch&&s.ch.mix)||{gtr:1,bass:1,drums:1,vox:1,keys:1},cr=(s.ch&&s.ch.rev)||1;
+  set(E.b.gtr.v.gain,P.gtr*1.1*mx.gtr);set(E.b.bass.v.gain,P.bass*1.1*mx.bass);set(E.b.drums.v.gain,P.drums*1.1*mx.drums);set(E.b.keys.v.gain,P.keys*1.1*mx.keys);set(E.b.lead.v.gain,P.lead*1.1);set(E.b.vox.v.gain,P.vox*1.15*mx.vox);set(E.b.atmos.v.gain,P.atmos*1.2);
+  const rv=P.rev*2*s.rev*cr;set(E.sd.gtr.gain,.07*rv);set(E.sd.keys.gain,.35*rv);set(E.sd.lead.gain,.25*rv);set(E.sd.vox.gain,(E.real?.2:.3)*rv);set(E.sd.atmos.gain,.45*rv);set(E.sd.drums.gain,.06*rv);
+  set(E.roomOut.gain,P.room*(E.real?1.5:1.1)*((s.ch&&s.ch.room)||1));if(E.cur)setAmp(E,E.cur);
   const M=E.M;set(M.low.gain,P.mLow);set(M.mid.gain,P.mMid);set(M.high.gain,P.mHigh);set(M.width.gain,P.mWidth);
   const gt=-4-16*P.mGlue,gr=1.5+2.5*P.mGlue;set(M.glue.threshold,gt);set(M.glue.ratio,gr);set(M.glueMk.gain,dbg(-mkDb(gt,gr)));
   M.tape.curve=driveCurve(P.mTape);set(M.loud.gain,dbg(P.mLoud-2.5));set(M.ceil.gain,dbg(P.mCeil+2));M.clip.curve=clipCurve(P.mCeil);
@@ -987,7 +1000,7 @@ function kitSpecs(sr,song){if(P.drumEng==='samp'&&VS.ready)return kitSpecsS(sr,s
   K.kick=[[mk('kick',.55,0),mk('kick',.55,1)],[mk('kick',1,0),mk('kick',1,1)]];K.snare=[[mk('snare',.5,0),mk('snare',.5,1),mk('snare',.5,2)],[mk('snare',1,0),mk('snare',1,1),mk('snare',1,2),mk('snare',1,3)]];
   K.tom=k.toms.map((tf,i)=>[mk('tom',.9,i,{tf}),mk('tom',.9,i+3,{tf})]);K.hat=[mk('hat',.7,0),mk('hat',.7,1),mk('hat',.7,2)];K.ohat=[mk('ohat',.8,0),mk('ohat',.8,1)];
   K.ride=[mk('ride',.8,0),mk('ride',.8,1)];K.crash=[mk('crash',.9,0),mk('crash',.9,1)];K.china=[mk('china',.9,0)];return K}
-function kitSpecsS(sr,song){const k=song.kit,cl=(a,b,x)=>Math.max(a,Math.min(b,x)),sn=+cl(.94,1.07,Math.pow(k.sf/185,.5)).toFixed(4),kc=+cl(.95,1.06,Math.pow(k.kf1/46,.4)).toFixed(4),
+function kitSpecsS(sr,song){const k=song.kit,cl=(a,b,x)=>Math.max(a,Math.min(b,x)),sn=+cl(.88,1.12,Math.pow(k.sf/185,.6)).toFixed(4),kc=+cl(.92,1.08,Math.pow(k.kf1/48,.5)).toFixed(4),
   mk=(key,g,rate)=>['kd|'+sr+'|'+key+'|'+(rate||1),'dsamp',[sr,{key,g,rate:rate||1}]];
   return{kick:[[mk('kick00','kick',kc),mk('kick01','kick',kc)],[mk('kick10','kick',kc),mk('kick11','kick',kc)]],snare:[[mk('snare00','snare',sn),mk('snare01','snare',sn),mk('snare00','snare',+(sn*1.006).toFixed(4))],[mk('snare10','snare',sn),mk('snare11','snare',sn),mk('snare10','snare',+(sn*1.006).toFixed(4)),mk('snare11','snare',+(sn*.994).toFixed(4))]],
     tom:k.toms.map(tf=>{const r=+cl(.75,1.35,Math.pow(tf/DSM.tom0.f0,.7)).toFixed(4);return[mk('tom0','tom',r),mk('tom1','tom',r)]}),hat:[mk('hat0','hat'),mk('hat1','hat'),mk('hat0','hat',1.01)],ohat:[mk('ohat0','ohat'),mk('ohat1','ohat')],
@@ -1302,12 +1315,12 @@ function gateOpen(A,ts,end,rel){if(!A||!A.gate)return;const g=A.gate.gain;g.canc
 function cabIR(E,seed){const ctx=E.ctx,sr=ctx.sampleRate,n=256,b=ctx.createBuffer(1,n,sr),x=b.getChannelData(0),r=rngFrom(seed);let lp=0;
   for(let i=0;i<n;i++){const t=i/sr,w=r()*2-1;lp+=.35*(w-lp);x[i]=lp*.55*Math.exp(-t/.0011)}x[0]+=1;x[1]+=.5;
   let e=0;for(let i=0;i<n;i++)e+=x[i]*x[i];const g=1/Math.sqrt(e);for(let i=0;i<n;i++)x[i]*=g;const c=ctx.createConvolver();c.normalize=false;c.buffer=b;return c}
-function setAmpReal(E,s){const a=AMPR[(s||{}).amp||'tight'],g=.35+P.fuzz*1.3,w=.25+.65*P.wall;
-  if(E.bAmp){const B=E.bAmp,am=(s||{}).amp||'tight',k={tight:2.6,fuzz:4,crunch:2.2}[am]*(.6+.6*P.fuzz);B.s1.curve=tanhN(Math.max(1.5,Math.round(k*2)/2),.06);B.pre.gain.value=.7+P.fuzz*.4;
+function setAmpReal(E,s){const a=AMPR[(s||{}).amp||'tight'],C=(s&&s.ch)||{g:1,mid:0,bright:0,width:1,tsK:1,bassG:1},g=(.35+P.fuzz*1.3)*C.g,w=(.25+.65*P.wall)*C.width;
+  if(E.bAmp){const B=E.bAmp,am=(s||{}).amp||'tight',k={tight:2.6,fuzz:4,crunch:2.2}[am]*(.6+.6*P.fuzz)*C.bassG;B.s1.curve=tanhN(Math.max(1.5,Math.round(k*2)/2),.06);B.pre.gain.value=.7+P.fuzz*.4;
     B.mid.gain.value={tight:0,fuzz:-3,crunch:1}[am]+(P.mids-.5)*8;B.treb.gain.value=-1+(P.tone-.5)*8;B.push.gain.value={tight:4,fuzz:2,crunch:5}[am]}
   for(const [A,sg] of [[E.ampL,-1],[E.ampR,1]]){A.s1.curve=tanhN(Math.max(2,Math.round(a.k1*g)),.25);A.s2.curve=tanhN(Math.max(1.5,Math.round(a.k2*g*2)/2),.1);
-    A.hp.frequency.value=a.hp;A.ts.frequency.value=a.ts[0];A.ts.gain.value=a.ts[1];A.bass.gain.value=a.b;A.mid.frequency.value=a.m[0];A.mid.gain.value=a.m[1]+(P.mids-.5)*12;
-    A.treb.gain.value=a.tr+(P.tone-.5)*10;A.pn.pan.value=sg*w}}
+    A.hp.frequency.value=a.hp;A.ts.frequency.value=C.tsF||a.ts[0];A.ts.gain.value=a.ts[1]*C.tsK;A.bass.gain.value=a.b;A.mid.frequency.value=C.midF||a.m[0];A.mid.gain.value=a.m[1]+(P.mids-.5)*12+C.mid*5;
+    A.treb.gain.value=a.tr+(P.tone-.5)*10+C.bright*4;A.pn.pan.value=sg*w}}
 function buildReal(E,G,BQ,chain){const ctx=E.ctx;
   E.ampL=ampReal(E,-.85,0,E.b.gtr.i);E.ampR=ampReal(E,.85,1,E.b.gtr.i);
   const WS=(c,os)=>{const w=ctx.createWaveShaper();w.curve=c;w.oversample=os;return w},cmp=(th,ra)=>{const c=ctx.createDynamicsCompressor();c.threshold.value=th;c.knee.value=8;c.ratio.value=ra;c.attack.value=.005;c.release.value=.12;return c};
