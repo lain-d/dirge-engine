@@ -334,14 +334,14 @@ const OPEN={trad:[['rain',1.5],['feedback',1.5],['clean',1.5],['organ',1],['cold
  deathdoom:[['clean',2.5],['bell',1.5],['wind',1],['feedback',1],['lead',1.5],['hits',1.2],['riff',1]],epic:[['organ',2],['choir',1.5],['clean',1],['rain',1],['lead',1.5],['hits',1.5],['riff',1]]};
 const ONAME={rain:'Rain and bells',feedback:'Amp feedback',clean:'Clean arpeggio',organ:'Organ alone',bell:'Tolling bell',choir:'Choir',bass:'Bass first',cold:'Straight into the riff',drums:'Tom ritual',wind:'Wind and swell',riff:'Guitar alone, then the band',hits:'Chord hits',lead:'Lead melody over a held chord',cymbals:'Cymbal swells'};
 const VNAME={wail:'Synth wail',chant:'Synth chant',choir:'Synth choir',growl:'Death growl',scream:'Sludge scream',demon:'Demonic low voice',clean:'Clean male voice'};
-const SLABEL={intro:'Intro',riff:'Riff',verse:'Verse',chorus:'Chorus',lead:'Lead',solo:'Solo',break:'Break',gallop:'Gallop',crawl:'Crawl',drone:'Drone',outro:'Outro'};
-const HEAVY=['riff','verse','chorus','lead','solo','crawl','gallop'];
+const SLABEL={surge:'Up-tempo',intro:'Intro',riff:'Riff',verse:'Verse',chorus:'Chorus',lead:'Lead',solo:'Solo',break:'Break',gallop:'Gallop',crawl:'Crawl',drone:'Drone',outro:'Outro'};
+const HEAVY=['riff','verse','chorus','lead','solo','crawl','gallop','surge'];
 
 /* =============== riff writing =============== */
 const okN=(S,n)=>{const m=((n%12)+12)%12;return S.includes(m)||m===6};
 function noteFrom(r,c,S){let n=pickW(r,c.notes);if(n<0)n+=12;if(!okN(S,n))n-=1;if(!okN(S,n))n=0;return n}
-function genRiff(r,style,S,L){
-  const c=RCFG[style],ev=[];let s=0,prev=null;
+function genRiff(r,style,S,L,cfg){
+  const c=cfg||RCFG[style],ev=[];let s=0,prev=null;
   while(s<L){
     if(s>0&&r()<c.rest){s+=pick(r,[1,2]);continue}
     if(s>0&&r()<c.lick){const k=2+Math.floor(r()*3),ln=pick(r,[1,2,2]);for(let j=0;j<k&&s<L;j++){const len=Math.min(ln,L-s);ev.push({s,len,n:pick(r,c.lickN),k:'single'});s+=len}prev=null;continue}
@@ -359,9 +359,72 @@ function withAlt(r,ev,style){const cut=28;const alt=ev.filter(e=>e.s<cut).map(e=
   const t=pick(r,['funeral','drone','deathdoom'].includes(style)?TURNS:TURN);alt.push(...t.map(([o,l,n])=>({s:cut+o,len:l,n,k:'pc'})));return alt}
 function genGallop(r,S){const p=pick(r,[[0,0,5,3],[0,3,5,7],[0,8,7,5],[0,10,8,7],[0,0,8,10],[0,5,3,1]]).map(n=>okN(S,n)?n:n-1);const ev=[];
   for(let b=0;b<8;b++){const n=p[Math.floor(b/2)],s=b*4;ev.push({s,len:2,n,k:'pc'},{s:s+2,len:1,n,k:'mute'},{s:s+3,len:1,n,k:'mute'})}return ev}
-function genDrone(r,S){const k=r();if(k<.4)return[{s:0,len:32,n:0,k:'ring'}];const n2=pick(r,[5,3,10,8,1]);return[{s:0,len:16,n:0,k:'ring'},{s:16,len:16,n:okN(S,n2)?n2:5,k:'ring'}]}
+function genDrone(r,S){const k=r();if(k<.28)return[{s:0,len:32,n:0,k:'ring'}];if(k<.42)return[{s:0,len:24,n:0,k:'ring'},{s:24,len:8,n:1,k:'ring'}];if(k<.54)return[{s:0,len:16,n:0,k:'ring'},{s:16,len:16,n:6,k:'ring'}];
+  if(k<.64)return[{s:0,len:12,n:0,k:'ring'},{s:12,len:4,n:0,k:'mute'},{s:16,len:16,n:fitN(S,10),k:'ring'}];const n2=pick(r,[5,3,10,8,1]);return[{s:0,len:16,n:0,k:'ring'},{s:16,len:16,n:okN(S,n2)?n2:5,k:'ring'}]}
+/* ---- riff types: doom riffs get built in many ways, and each riff of a song picks its own ---- */
+const RTYPES={trad:[['pedal',2],['prog',2.2],['chrom',1.5],['groove',1],['melodic',.6],['stab',.4]],funeral:[['slowprog',3],['arp',2],['melodic',1.5],['pedal',.5]],
+  sludge:[['stab',3],['pedal',2],['chrom',1.5],['groove',1]],stoner:[['groove',3],['pedal',1.5],['prog',1.5],['chrom',1]],
+  deathdoom:[['melodic',2.5],['arp',2],['slowprog',1.5],['trem',1],['pedal',1]],epic:[['prog',3],['pedal',1],['chrom',1],['melodic',1.2]]};
+const fitN=(S,n)=>okN(S,n)?n:okN(S,n-1)?n-1:n+1;
+/* chord roots in semitones above the tonic: i-bVI-bVII, i-bVII-bVI-bVII, i-iv-bVI-v, i-bII, ... */
+const PROGS=[[0,8,10,0],[0,10,8,10],[0,5,8,7],[0,1,0,1],[0,3,10,5],[0,7,8,5],[0,8,5,7],[0,3,5,3],[0,10,0,8],[0,5,0,7],[0,6,5,3],[0,8,3,10],[0,1,3,1]];
+const ev3=(T)=>{let s=0;return T.map(([n,len,k])=>{const e={s,len,n,k:k||(len>=8?'ring':'pc')};s+=len;return e})};
+const CHROM=[[[0,8],[12,2],[6,6],[0,8],[12,2],[10,2],[6,4]],[[0,8],[7,4],[6,4],[5,4],[3,4],[1,4],[0,4]],[[0,4],[1,4],[0,4],[1,2],[3,2],[0,8],[6,8]],[[0,12],[1,4],[0,8],[6,4],[5,4]],
+  [[0,3],[0,1,'mute'],[3,4],[2,4],[0,4],[6,8],[5,8]],[[0,6],[0,2,'mute'],[1,6],[1,2,'mute'],[0,8],[11,4],[12,4]],[[0,16],[6,8],[5,4],[1,4]]];
+const GROOVE=[[[0,2],[0,1,'mute'],[0,1,'mute'],[3,2,'single'],[5,2,'single'],[6,1,'single'],[5,1,'single'],[3,2,'single'],[0,4],[10,2],[0,2],[5,8],[3,4]],
+  [[0,3],[0,1,'mute'],[0,2],[3,2],[5,4],[3,2,'single'],[0,2,'single'],[0,3],[0,1,'mute'],[0,2],[10,2],[8,8]],
+  [[0,6],[3,2,'single'],[0,2,'single'],[10,2,'single'],[0,4],[0,6],[5,2,'single'],[6,2,'single'],[5,2,'single'],[3,4]],
+  [[0,2],[0,2,'mute'],[3,1,'single'],[0,1,'single'],[3,2],[5,2],[0,2],[0,2,'mute'],[10,2],[7,4],[5,4],[3,4],[0,4]],
+  [[0,4],[10,1,'single'],[0,1,'single'],[3,2,'single'],[0,4],[5,3],[6,1,'single'],[5,4],[3,4],[0,8]]];
+function rPedal(r,style,S){const c=RCFG[style]||RCFG.trad,cc={...c,notes:c.notes.map(([n,w])=>[n,n===0?w*.5:w*1.2])};
+  if(r()<.45){const a=genRiff(r,style,S,16,cc),b=(r()<.5?a:genRiff(r,style,S,16,cc)).map(e=>({...e,s:e.s+16}));return a.concat(b)}return genRiff(r,style,S,32,cc)}
+function rProg(r,S,slow){const p=pick(r,PROGS).map(n=>n?fitN(S,n):0),ev=[];
+  if(slow){const k=pick(r,[[16,16],[16,8,8],[8,8,16],[24,8]]);let s=0;k.forEach((L,j)=>{ev.push({s,len:L,n:p[j%p.length],k:'ring'});s+=L});return ev}
+  const four=r()<.6,pats=four?[[8],[6,2],[3,3,2],[2,2,4],[4,2,2],[3,5],[2,6]]:[[12,4],[8,4,4],[6,6,4],[16],[10,6],[3,3,10]],pat=pick(r,pats),chug=r()<.35;let s=0;
+  (four?p:p.slice(0,2)).forEach(n=>{pat.forEach((L,j)=>{const mute=chug&&j>0&&L<=2;ev.push({s,len:L,n,k:mute?'mute':L>=8?'ring':'pc'});s+=L})});return ev}
+function rStab(r,S){const ev=[];let s=0,first=true;const NS=[0,0,1,6,5,0,3].map(n=>n?fitN(S,n):0);
+  while(s<32){const c=first?'hit':pickW(r,[['hit',3],['rest',2],['chug',1.5],['ring',.8]]);first=false;
+    if(c==='rest'){s+=pick(r,[1,2,2,3]);continue}
+    if(c==='chug'){const k=pick(r,[2,3,4]);for(let j=0;j<k&&s<32;j++){ev.push({s,len:1,n:0,k:'mute',stop:1});s++}continue}
+    const L=Math.min(32-s,c==='ring'?pick(r,[6,8]):pick(r,[1,2,2,3])),n=pick(r,NS);ev.push({s,len:L,n,k:c==='ring'?'ring':'pc',stop:1});s+=L}
+  if(ev.length<3)return rPedal(r,'sludge',S);return ev}
+function rGroove(r,S){const T=pick(r,GROOVE).map(([n,l,k])=>[n,l,k]);if(r()<.5){const h=T.length>>1;for(let j=h;j<T.length;j++)if(T[j][2]!=='mute'&&r()<.35)T[j][0]=pick(r,[0,3,5,7,10])}return ev3(T)}
+function rChrom(r){return ev3(pick(r,CHROM))}
+/* a held chord progression under a lead melody, as death-doom and funeral bands harmonise */
+function rMelodic(r,S,S7){const ev=rProg(r,S,true),mel=[];let s=0,deg=pick(r,[4,7,9,11]);
+  while(s<32){const l=Math.min(32-s,pickW(r,[[2,1.5],[4,3],[6,2],[8,1.5],[3,1]]));deg=clamp(deg+pickW(r,[[1,2],[-1,2.5],[0,.8],[2,.8],[-2,.8]]),2,13);mel.push({s,l,n:sc(S7,deg),vib:l>=4?1:0});s+=l}
+  return{ev,mel,bass:ev.map(e=>({...e}))}}
+/* let-ring arpeggio over each chord */
+function rArp(r,S,S7){const ch=rProg(r,S,true),ev=[];const pat=pick(r,[[0,7,12,15],[0,12,7,15,12,7],[0,7,15,12],[0,7,12,19,15,12]]),step=pick(r,[2,3,4]);
+  for(const c of ch){const third=okN(S,c.n+4)&&!okN(S,c.n+3)?4:3;let j=0;for(let s=c.s;s<c.s+c.len;s+=step,j++){const iv=pat[j%pat.length],n=c.n+(iv===15?12+third:iv);ev.push({s,len:c.s+c.len-s,n,k:'single'})}}
+  return{ev,bass:ch.map(e=>({...e}))}}
+/* tremolo-picked melody over a held low root */
+function rTrem(r,S,S7){const ch=rProg(r,S,true),ev=[];let s=0,deg=pick(r,[7,9,11]);
+  while(s<32){const L=pick(r,[4,4,8]);for(let j=0;j<L&&s<32;j++,s++)ev.push({s,len:1,n:sc(S7,deg),k:'single'});deg=clamp(deg+pick(r,[-1,-1,1,2,-2]),5,14)}
+  return{ev,bass:ch.map(e=>({...e}))}}
+function mkRiffT(r,style,S,S7,used,prefer){
+  let w=(prefer||RTYPES[style]||RTYPES.trad).map(([t,x])=>[t,used.has(t)?x*.25:x]);const t=pickW(r,w);used.add(t);let o;
+  if(t==='prog')o={ev:rProg(r,S,false)};else if(t==='slowprog')o={ev:rProg(r,S,true)};else if(t==='stab')o={ev:rStab(r,S)};else if(t==='groove')o={ev:rGroove(r,S)};
+  else if(t==='chrom')o={ev:rChrom(r)};else if(t==='melodic')o=rMelodic(r,S,S7);else if(t==='arp')o=rArp(r,S,S7);else if(t==='trem')o=rTrem(r,S,S7);else o={ev:rPedal(r,style,S)};
+  o.type=t;o.alt=o.bass||t==='stab'?o.ev:withAlt(r,o.ev,style);return o}
 const riffNames=(song,R0)=>{const seen=[];for(const e of R0.ev){if(e.k==='mute')continue;const nm=NN[(song.root+e.n)%12];if(seen[seen.length-1]!==nm)seen.push(nm);if(seen.length>=5)break}return seen.join('–')};
 
+/* ---- song form: a grammar per style instead of one fixed template ---- */
+const FORMW={
+  trad:{intro:[4,8],open:.8,cyc:[2,2,3],chorus:.75,crk:'B',inter:.3,mid:[['solo',[8],'C',2],['lead',[4,8],'C',1],['break',[4,8],null,1],['gallop',[8],'G',.6],['surge',[4,8],'D',.9],['riff',[4],'D',1],['crawl',[4],'A',1]],end:[['crawl',[4],'A',1.5],['chorus',[4],'B',1],['riff',[4],'A',1]]},
+  funeral:{intro:[4],open:.7,cyc:[2,2,3],chorus:.25,crk:'B',inter:.4,mid:[['lead',[4,8],'B',2],['break',[4,8],null,2],['riff',[4,8],'D',1],['crawl',[4],'C',1.2]],end:[['crawl',[4],'A',2],['lead',[4],'C',1],['verse',[4],'B',.8]]},
+  sludge:{intro:[2,4],open:.85,cyc:[2,3,3],chorus:.35,crk:'C',inter:.6,mid:[['riff',[4],'D',2],['crawl',[4],'C',2],['break',[4],null,.8],['surge',[4,8],'D',1.2]],end:[['crawl',[4],'C',2],['riff',[4],'A',1.5],['surge',[4],'D',.6]]},
+  stoner:{intro:[4,8],open:.85,cyc:[2,2,3],chorus:.8,crk:'B',inter:.35,mid:[['solo',[8,16],'C',2.5],['riff',[4],'D',1],['surge',[8],'D',1],['break',[4,8],null,1],['crawl',[4],'A',.8]],end:[['riff',[4],'A',1.5],['crawl',[4],'A',1],['chorus',[4],'B',1]]},
+  deathdoom:{intro:[4,8],open:.7,cyc:[2,2,3],chorus:.5,crk:'C',inter:.35,mid:[['lead',[4,8],'B',2],['break',[4,8],null,1.5],['crawl',[4],'C',1],['riff',[4],'D',1],['surge',[4],'D',.5],['solo',[8],'C',.5]],end:[['crawl',[4],'A',1.5],['lead',[4],'B',1],['chorus',[4],'C',1]]},
+  epic:{intro:[4,8],open:.8,cyc:[2,2,3],chorus:.95,crk:'B',inter:.25,mid:[['gallop',[8],'G',1.5],['solo',[8],'C',1.5],['lead',[4,8],'C',1],['break',[4],null,1],['riff',[4],'D',1],['surge',[4,8],'D',.6]],end:[['chorus',[4,8],'B',2],['crawl',[4],'A',1]]}};
+function genForm(r,style){const F=[],add=(t,n,rk)=>F.push(rk?[t,n,rk]:[t,n]);
+  if(style==='drone'){add('intro',[4]);const k=pick(r,[3,4,5]),ks=['A','B','C','D'];let last=null;for(let j=0;j<k;j++){let rk=pick(r,ks);if(rk===last)rk=ks[(ks.indexOf(rk)+1)%4];last=rk;add(j>0&&r()<.18?'break':'drone',[8,8,12],rk)}add('outro',[4]);return F}
+  const W=FORMW[style];add('intro',W.intro);if(r()<W.open)add('riff',[4],'A');
+  const cyc=pick(r,W.cyc);for(let c=0;c<cyc;c++){add('verse',[8],c===0?'A':pickW(r,[['A',2],['B',1]]));if(r()<W.chorus)add('chorus',[4,8],W.crk);
+    if(c<cyc-1&&r()<W.inter)add('riff',[4],pick(r,['A','B']))}
+  const mids=W.mid.slice(),k=pickW(r,[[1,1.2],[2,1.5],[3,.5]]);for(let j=0;j<k&&mids.length;j++){const m=pickW(r,mids.map(x=>[x,x[3]]));mids.splice(mids.indexOf(m),1);add(m[0],m[1],m[2])}
+  if(r()<.6){add('verse',[4,8],pick(r,['A','B']));if(r()<W.chorus)add('chorus',[4],W.crk)}
+  const e=pickW(r,W.end.map(x=>[x,x[3]]));add(e[0],e[1],e[2]);add('outro',style==='sludge'?[2]:[2,4]);return F}
 /* ---- harmony, vocals and leads ---- */
 const chordOf=(S7,deg,base)=>[sc(S7,deg),sc(S7,deg+2),sc(S7,deg+4)].map(x=>base+x);
 function genProg(r,S7){const p=pick(r,[[0,5,3,4],[0,3,5,4],[0,5,6,4],[0,6,5,6],[0,2,5,4],[0,0,5,5],[0,1,0,5],[0,5,0,6],[0,3,0,4]]);
@@ -400,12 +463,30 @@ function genSoloBar(r,song,last){
 function genKit(r,style){const R=Rr(r),slow=style==='funeral'||style==='drone';
   return{kf0:R(95,150),kf1:R(40,52),kdec:R(.28,.5)*(slow?1.4:1),kclick:R(.15,.5),sf:R(155,215),sdec:R(.16,.32),snoise:R(1600,3200),sroom:R(.6,1.1),
     toms:[R(150,190),R(108,130),R(72,92)],ride:R(330,460),cdec:R(.8,1.4)*(slow?1.3:1),hat:R(7000,9500)}}
+/* each section of a song gets its own groove: half-time, backbeat, sparse funeral hits, tribal floor toms, a shuffle, double-time, or pounding quarters */
+const GVW={trad:{riff:[['follow',2],['half',2],['back',1],['shuffle',.7]],verse:[['half',2],['back',1.5],['shuffle',1],['follow',1]],chorus:[['back',2],['pound',1.2],['half',1]],lead:[['back',2],['half',1],['double',.7]]},
+  funeral:{riff:[['sparse',3],['half',2],['tribal',.7]],verse:[['sparse',3],['half',2]],chorus:[['half',2],['pound',.8]],lead:[['sparse',2],['half',1]]},
+  sludge:{riff:[['follow',2],['half',2],['tribal',1.2],['back',1],['shuffle',1]],verse:[['half',2],['follow',1.5],['back',1],['tribal',1]],chorus:[['back',2],['pound',1]],lead:[['half',1],['back',1]]},
+  stoner:{riff:[['shuffle',2],['back',2],['follow',1.5],['half',1]],verse:[['back',2],['shuffle',2],['half',1]],chorus:[['back',2],['pound',1]],lead:[['double',1.5],['back',1.5]]},
+  deathdoom:{riff:[['half',2],['sparse',1.5],['follow',1],['tribal',.5]],verse:[['half',2],['sparse',1.5],['follow',1]],chorus:[['pound',1.5],['back',1],['half',1]],lead:[['half',2],['sparse',1]]},
+  epic:{riff:[['back',2],['half',1.5],['follow',1]],verse:[['back',2],['half',1.5]],chorus:[['pound',2],['back',1.5]],lead:[['double',2],['back',1]]}};
+function pickGrooves(r,style){const W=GVW[style]||GVW.trad,o={};for(const t of ['riff','verse','chorus','lead','solo','crawl','surge','gallop'])
+  o[t]=t==='crawl'?pick(r,['half','sparse']):t==='surge'?pickW(r,[['double',2],['back',1.5],['pound',.7]]):t==='gallop'?'back':pickW(r,W[t==='solo'?'lead':t]||W.riff);return o}
 function heavyDr(song,ev,type,i,late){
-  const dr=[],add=(s,d,v,f)=>dr.push({s,d,v,f});const gal=type==='gallop';const ks=new Set([0]);
+  const dr=[],add=(s,d,v,f)=>dr.push({s,d,v,f});const gal=type==='gallop',gv=(song.gv&&song.gv[type])||null;const ks=new Set([0]);
   for(const e of ev){if(e.s>=16||e.k==='single')continue;if(e.k==='mute'&&!gal&&!song.chug)continue;ks.add(e.s)}
+  if(gv==='sparse'){ks.clear();ks.add(0);for(const e of ev)if(e.s<16&&e.len>=8&&e.k!=='single')ks.add(e.s)}
+  else if(gv==='pound')[0,4,8,12].forEach(s=>ks.add(s));else if(gv==='shuffle'){ks.add(6);ks.add(8)}else if(gv==='double'||gv==='tribal')ks.add(8);
   for(const s of ks)add(s,'kick',s===0?1:.85);
-  const sm=gal?'back':type==='crawl'?'half':song.snare;
-  if(sm==='back'){add(4,'snare',1);add(12,'snare',1)}else if(song.style==='funeral'&&type!=='chorus'){if(i%2===1||song.fsn)add(8,'snare',1)}else add(8,'snare',1);
+  const sm=gal?'back':gv&&gv!=='follow'?gv:type==='crawl'?'half':song.snare;
+  if(sm==='back'||sm==='pound'||sm==='double'){add(4,'snare',1);add(12,'snare',1)}
+  else if(sm==='shuffle'){add(4,'snare',1);add(12,'snare',1);add(7,'snare',.25);add(14,'snare',.3)}
+  else if(sm==='sparse'){if(i%2===1)add(8,'snare',1)}
+  else if(sm==='tribal'){[0,3,6,10,14].forEach((s,j)=>add(s,'tom',j===0?.9:.7,2));add(12,'snare',.9)}
+  else if(song.style==='funeral'&&type!=='chorus'){if(i%2===1||song.fsn)add(8,'snare',1)}else add(8,'snare',1);
+  if(sm==='double'){for(let s=0;s<16;s+=2)add(s,song.cymV==='ride'?'ride':'hat',s%4===0?.75:.5);if(i===0)add(0,'crash',1);return dr}
+  if(sm==='pound'){[0,4,8,12].forEach(s=>add(s,'crash',s?.65:1));return dr}
+  if(sm==='sparse'){if(i%2===0)add(0,'crash',.9);else add(0,'ride',.6);return dr}
   const cy=late&&type!=='crawl'?(type==='verse'?song.cymR:type==='chorus'?'crash4':song.cymV==='crash'?'ride':song.cymV):type==='verse'?song.cymV:type==='chorus'?song.cymC:type==='crawl'?'crash':gal?'hats':song.cymR;
   if(cy==='crash'){add(0,'crash',1);add(8,'crash',.75)}
   else if(cy==='crash4')[0,4,8,12].forEach(s=>add(s,'crash',s?.7:1));
@@ -478,14 +559,15 @@ function genSong(o){
   song.introEnd=pickW(r,[['hit',2.5],['fill',2],['squeal',1.2],['count',1],['stop',1]]);song.introHat=r()<.5;song.fbN=pick(r,[19,24,31,36]);
   song.introStage=pick(r,[[1,2],[2,3],[1,3],[2,2],[1,1]]);song.tomPat=pick(r,[[0,3,6,8,11,14],[0,4,8,12],[0,6,8,14],[0,2,4,8,10,12],[0,3,8,11]]);
   song.hitN=pick(r,[[0],[0,-2],[0,3],[0,5],[0,1],[0,0,-2,-4]]);song.hitL=pick(r,[4,8,8,16]);
-  const mkRiff=()=>{let ev;if(style==='drone')ev=genDrone(r,S);else if(style!=='funeral'&&r()<.45){const a=genRiff(r,style,S,16),b=(r()<.5?a:genRiff(r,style,S,16)).map(e=>({...e,s:e.s+16}));ev=a.concat(b)}else ev=genRiff(r,style,S,32);return{ev,alt:withAlt(r,ev,style)}};
-  const RF={A:mkRiff(),B:mkRiff(),C:mkRiff()};const gv=genGallop(r,S);RF.G={ev:gv,alt:gv};song.riffs=RF;
+  const used=new Set(),mkRiff=prefer=>{if(style==='drone'){const ev=genDrone(r,S);return{ev,alt:withAlt(r,ev,style),type:'drone'}}return mkRiffT(r,style,S,S7,used,prefer)};
+  const RF={A:mkRiff(),B:mkRiff(),C:mkRiff(),D:mkRiff(style==='drone'||style==='funeral'||style==='deathdoom'?null:[['groove',2],['stab',2],['pedal',2],['chrom',1.5],['prog',1.5]])};
+  song.gv=pickGrooves(r,style);song.surgeK=R(1.28,1.5);song.outroKind=pickW(r,style==='funeral'||style==='drone'?[['ring',3],['feedback',2]]:[['ring',2],['slowdown',1.5],['stop',1],['feedback',1]]);const gv=genGallop(r,S);RF.G={ev:gv,alt:gv};song.riffs=RF;
   const prog=genProg(r,S7),prog2=genProg(r,S7);song.prog=prog;
   let vb=vox==='wail'?root+24:vox==='scream'?root+19:vox==='demon'?root:root+12;if((vox==='chant'||vox==='choir')&&vb<43)vb+=12;
   const vp=genPhrase(r,'verse',vox,S7,vb),vp2=vary(r,vp,S7,vb),cp=genPhrase(r,'chorus',vox,S7,vb),mel=genMelody(r,song);
   /* human voices sing lines built from the riff: syllables land on the chord hits, each line repeats like a lyric, growls and the demonic voice stay near one note */
   const humanV=['growl','scream','demon','clean'].includes(vox),VL={};
-  if(humanV)for(const k of ['A','B','C'])VL[k]=vocLines(r,RF[k],vox,root,vb,k==='B');
+  if(humanV)for(const k of ['A','B','C','D'])VL[k]=vocLines(r,RF[k],vox,root,vb,k==='B');
   let cb=root+12;while(cb<47)cb+=12;
   const arpPat=pick(r,[[0,1,2,3,4,3,2,1],[0,2,1,3,2,4,3,5],[0,1,2,1,3,2,4,2],[0,2,4,5,4,2,1,2],[0,1,2,3,5,3,2,1]]),arpRate=pick(r,[2,2,3]);
   const arpBar=(deg,v)=>{const c=chordOf(S7,deg,cb),tn=[c[0],c[1],c[2],c[0]+12,c[1]+12,c[2]+12],out=[{kind:'clean',s:0,l:16,n:c[0]-12,v:v*.9}];let k=0;
@@ -494,11 +576,15 @@ function genSong(o){
   const choirBar=deg=>({kind:'choir',s:0,l:16,n:chordOf(S7,deg,vb)});
   const bassRoot=(deg,v)=>({s:0,len:16,n:sc(S7,deg)%12,k:'single',v});
   const leads=o.leads;
-  let tpl=TPL[style].filter(x=>x[0]!=='gallop'||r()<(ST.gallop||0));
+  let tpl=genForm(r,style);
   if(leads==='off')tpl=tpl.map(x=>x[0]==='solo'||x[0]==='lead'?['riff',x[1],x[2]]:x);
   /* doom runs long: about 9-12 min for most styles at Full, 15-20 for funeral and drone; intros and outros stretch less than the riffs */
   const kL=({short:.65,full:1,epic:1.6}[o.len]||1)*{trad:2.5,funeral:3.6,sludge:3.6,stoner:2.6,drone:4.5,deathdoom:3,epic:2.9}[style];
-  const secs=tpl.map(([t,opts,rk])=>{let nb=pick(r,opts),edge=t==='intro'||t==='outro';const k=edge?Math.sqrt(kL):kL;nb=nb*k;nb=nb>=10?Math.round(nb/4)*4:Math.max(2,Math.round(nb/2)*2);if(edge)nb=Math.min(nb,style==='funeral'||style==='drone'?16:12);return{type:t,n:nb,rk}});
+  const secs=tpl.map(([t,opts,rk])=>{let nb=pick(r,opts),edge=t==='intro'||t==='outro';const k=edge?Math.sqrt(kL):kL;nb=nb*k;nb=nb>=10?Math.round(nb/4)*4:Math.max(2,Math.round(nb/2)*2);if(edge)nb=Math.min(nb,style==='funeral'||style==='drone'?16:12);if(t==='outro')nb=song.outroKind==='slowdown'?Math.max(nb,4):song.outroKind==='stop'?2:nb;return{type:t,n:nb,rk}});
+  /* keep doom lengths: stretch or trim the body of the song so it lands in the style's range */
+  {const fb=t=>t==='crawl'?.72:t==='gallop'?1.5:t==='surge'?song.surgeK:1,est=()=>secs.reduce((a,x)=>a+x.n*240/(bpm*fb(x.type)),0)/60,lf={short:.65,full:1,epic:1.6}[o.len]||1;
+    const [lo,hi]=({funeral:[13,20],drone:[15,22]}[style]||[8,13]).map(x=>x*lf),d0=est();
+    if(d0<lo||d0>hi){const k=(d0<lo?lo*1.05:hi*.95)/d0;for(const x of secs){if(x.type==='intro'||x.type==='outro')continue;let nb=x.n*k;x.n=nb>=10?Math.max(4,Math.round(nb/4)*4):Math.max(2,Math.round(nb/2)*2)}}}
   const breakKind=pickW(r,[['clean',3],['organ',organ?2:0],['bassdrum',style==='sludge'||style==='stoner'?2:.6],['bell',style==='funeral'?1.5:.3]]);song.breakKind=breakKind;
   const cleanVox=['chant','choir','wail','clean','demon'].includes(vox),harsh=vox==='growl'||vox==='scream';
   const cnt={};
@@ -506,13 +592,13 @@ function genSong(o){
     const {type,n,rk}=sec,nextType=(secs[si+1]||{}).type;cnt[type]=(cnt[type]||0)+1;
     let label=SLABEL[type]+(type==='riff'||type==='drone'?' '+rk:'');if((type==='verse'||type==='chorus')&&cnt[type]>1)label+=' '+cnt[type];
     const heavy=HEAVY.includes(type),R0=rk?RF[rk]:RF.A;
-    const sbpm=type==='crawl'?Math.max(32,Math.round(bpm*.72)):type==='gallop'?Math.min(132,Math.round(bpm*1.5)):bpm;
+    const sbpm=type==='crawl'?Math.max(32,Math.round(bpm*.72)):type==='gallop'?Math.min(132,Math.round(bpm*1.5)):type==='surge'?Math.min(126,Math.round(bpm*song.surgeK)):bpm;
     for(let i=0;i<n;i++){
       const B={type,label,i,n,bpm:sbpm,rk:heavy||type==='drone'?rk:null,gtr:[],bass:[],dr:[],keys:[],lead:[],vox:[],fx:[]};
       const lastBar=i===n-1;
       if(heavy){
         const alt=i%2===1&&(lastBar||(i%4===3&&r()<.7));
-        B.gtr=inBar(alt?R0.alt:R0.ev,i);B.bass=B.gtr.map(e=>({...e}));
+        B.gtr=inBar(alt?R0.alt:R0.ev,i);B.bass=R0.bass?inBar(R0.bass,i):B.gtr.map(e=>({...e}));
         B.dr=heavyDr(song,B.gtr,type,i,n>=12&&i>=n/2);
         if(i===0&&!B.dr.some(d=>d.d==='crash'&&d.s===0))B.dr.push({s:0,d:'crash',v:1});
         if(organ&&type!=='gallop'&&(type!=='riff'||r()<.6))for(const e of B.gtr)if(e.len>=4&&e.k!=='mute'&&e.k!=='single')B.keys.push({kind:'organ',s:e.s,l:e.len,n:[root+12+e.n,root+19+e.n,root+24+e.n],v:.8});
@@ -520,6 +606,7 @@ function genSong(o){
           const rest=type==='verse'&&n>=8&&(pair%4===3||(pair===n/2-1&&r()<.5));if(!rest)B.vox=humanV?inBar(VL[rk||'A'][pair%2],i):inBar(type==='chorus'?cp:pair%2?vp2:vp,i)}
         if(type==='lead'||(type==='chorus'&&leads==='more')||(type==='gallop'&&leads!=='off'&&i>=n/2))B.lead=inBar(mel,i).map(e=>type==='chorus'?{...e,h:null}:e);
         if(type==='solo')B.lead=genSoloBar(r,song,lastBar);
+        if(R0.mel&&!B.lead.length&&leads!=='off'&&(type!=='verse'||!B.vox.length))B.lead=inBar(R0.mel,i).map(e=>({...e,n:root+24+e.n,h:song.harm?root+24+e.n+(r()<.5?3:4):null}));
         if(type==='crawl'&&lastBar)B.fx.push({k:'feedback',s:0,l:16,n:pick(r,[24,31]),side:1});
         if(lastBar&&nextType!=='crawl'||(i%4===3&&r()<.35))fill(r,song,B,lastBar&&r()<.3);
       }else if(type==='intro'){
@@ -564,17 +651,22 @@ function genSong(o){
         if((vox==='chant'||vox==='demon')&&i%4>=2)B.vox=inBar(humanV?VL[rk||'A'][0]:vp,i);
         if(i%4===0)B.dr.push({s:0,d:'kick',v:.75},{s:0,d:'crash',v:.8},{s:0,d:'tom',v:.6,f:2});
       }else if(type==='outro'){
-        if(i===0){const L=16*n;B.gtr=[{s:0,len:L,n:0,k:'ring',fade:1}];B.bass=[{s:0,len:L,n:0,k:'ring',fade:1}];B.dr=[{s:0,d:'kick',v:1},{s:0,d:'crash',v:1},{s:0,d:'tom',v:.8,f:2}];
-          B.fx.push({k:'feedback',s:2,l:L-2,n:pick(r,[19,24]),v:.9});if(organ)B.keys.push({kind:'organ',s:0,l:L,n:[root,root+12,root+19,root+24],v:.8,fade:1});
+        /* endings differ: a held last chord, a feedback-soaked one, the riff slowing to a halt, or a dead stop */
+        const OK=song.outroKind;
+        if(OK==='slowdown'&&!lastBar){const RA0=RF.A;B.gtr=inBar(RA0.ev,i);B.bass=RA0.bass?inBar(RA0.bass,i):B.gtr.map(e=>({...e}));B.dr=heavyDr(song,B.gtr,'riff',i);B.bpm=Math.max(30,Math.round(bpm*Math.pow(.9,i+1)));if(i===0)B.dr.push({s:0,d:'crash',v:1})}
+        else if(OK==='slowdown'){B.bpm=Math.max(28,Math.round(bpm*Math.pow(.9,i+1)));B.gtr=[{s:0,len:16,n:0,k:'ring',fade:1}];B.bass=[{s:0,len:16,n:0,k:'ring',fade:1}];B.dr=[{s:0,d:'kick',v:1},{s:0,d:'crash',v:1},{s:0,d:'tom',v:.8,f:2}]}
+        else if(OK==='stop'){if(i===0){B.gtr=[{s:0,len:3,n:0,k:'pc'}];B.bass=[{s:0,len:3,n:0,k:'pc'}];B.dr=[{s:0,d:'kick',v:1},{s:0,d:'crash',v:1},{s:0,d:'snare',v:1}]}}
+        else if(i===0){const L=16*n;B.gtr=[{s:0,len:L,n:0,k:'ring',fade:1}];B.bass=[{s:0,len:L,n:0,k:'ring',fade:1}];B.dr=[{s:0,d:'kick',v:1},{s:0,d:'crash',v:1},{s:0,d:'tom',v:.8,f:2}];
+          if(OK==='feedback')B.fx.push({k:'feedback',s:2,l:L-2,n:pick(r,[19,24]),v:.9});if(organ)B.keys.push({kind:'organ',s:0,l:L,n:[root,root+12,root+19,root+24],v:.8,fade:1});
           if(song.opener==='rain')B.fx.push({k:'rain',s:4,l:L});}
-        B.fx.push({k:'hum',s:0,l:16,fade:lastBar?1:0});
+        if(OK!=='stop'||lastBar)B.fx.push({k:'hum',s:0,l:16,fade:lastBar?1:0});
       }
       song.bars.push(B)}
     song.secs.push({type,n,label,rk});
   });
   /* let held notes ring into the next one inside a section, like a player who doesn't mute between chords */
   {let b0=0;for(const sec of song.secs){for(const key of ['gtr','bass']){const all=[];for(let i=0;i<sec.n;i++)for(const e of song.bars[b0+i][key])all.push([e,i*16+e.s]);
-      all.sort((a,b)=>a[1]-b[1]);for(let j=0;j<all.length-1;j++){const [e,a]=all[j],nx=all[j+1][1],gap=nx-(a+e.len);if(e.k!=='mute'&&gap>0&&gap<=4)e.len+=gap}}b0+=sec.n}}
+      all.sort((a,b)=>a[1]-b[1]);for(let j=0;j<all.length-1;j++){const [e,a]=all[j],nx=all[j+1][1],gap=nx-(a+e.len);if(e.k!=='mute'&&!e.stop&&gap>0&&gap<=4)e.len+=gap}}b0+=sec.n}}
   {let b0=0;song.secs.forEach((sec,k)=>{const nx=song.secs[k+1];b0+=sec.n;if(!nx||!HEAVY.includes(sec.type)||HEAVY.includes(nx.type)||nx.type==='outro')return;
     const B=song.bars[b0-1],last=B.gtr[B.gtr.length-1];if(!last)return;const keep=last.k==='mute'?{...last,k:'ring',len:0}:last;
     if(last.k==='mute')B.gtr.push(keep);keep.len=16-keep.s+12;keep.k='ring';keep.fade=1;const bl=B.bass[B.bass.length-1];if(bl){bl.len=16-bl.s+12;bl.k='ring';bl.fade=1}
