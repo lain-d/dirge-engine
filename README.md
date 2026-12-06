@@ -10,7 +10,7 @@ Traditional, funeral, sludge, stoner, drone, death‑doom and epic doom, or Auto
 
 ## Sound
 
-- **Realistic** (default): modelled guitar and bass strings (extended Karplus‑Strong with stiffness and pick position) into an amp with a noise gate and speaker cabinet; drums built from drumhead and cymbal resonances; a vocal‑cord and vocal‑tract voice for growls, a demonic low voice, screams and clean singing; rotary and pipe organ with tape flutter; a mix stage and a mastering chain.
+- **Realistic** (default): modelled guitar and bass strings (extended Karplus‑Strong with stiffness and pick position) into an amp with a noise gate and speaker cabinet; drums built from drumhead and cymbal resonances; vocals sung by recorded singers (growls, a demonic low voice, screams and clean singing; the voice is re-pitched and stretched to each line), with a physically modelled voice as an alternative under Voice: Synthesized; rotary and pipe organ with tape flutter; a mix stage and a mastering chain.
 - **16‑bit**: the original oscillator sound, like a 90s game soundtrack.
 
 ## Playback
@@ -20,3 +20,7 @@ Traditional, funeral, sludge, stoner, drone, death‑doom and epic doom, or Auto
 ## Export
 
 Each track exports as WebM (Opus) or WAV (in a .zip). Long tracks are rendered in chunks, so they don't run out of memory.
+
+## Credits
+
+Recorded vocals come from the [Extreme Metal Vocals Dataset (EMVD)](https://doi.org/10.5281/zenodo.8406322) by Modan Tailleur, Julien Pinquier, Laurent Millot, Corsin Vogel and Mathieu Lagrange, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The excerpts used here are trimmed, level-matched and MP3-encoded; in use they are re-pitched, time-stretched and filtered.
